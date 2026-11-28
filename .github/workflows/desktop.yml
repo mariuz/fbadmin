@@ -528,7 +528,7 @@ jobs:
                      sudo journalctl -u fbadmin --no-pager | tail -40; return 1; }
           new=$(ls dist/packages/fbadmin-server_*.deb)
           gh release download --repo ${{ github.repository }} --pattern 'fbadmin-server_*_amd64.deb' --dir prev || true
-          old=$(ls prev/*.deb 2>/dev/null | head -1 || true)
+          old=$(find prev -name '*.deb' 2>/dev/null | head -1 || true)
           if [ -z "$old" ]; then echo "::notice::The latest release has no server deb: the upgrade is not tested"; fi
           sudo apt-get install -y "./${old:-$new}"
           systemctl is-enabled fbadmin && systemctl is-active fbadmin

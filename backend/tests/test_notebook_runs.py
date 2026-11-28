@@ -4,6 +4,7 @@ errors, and the checks when a schedule is saved."""
 
 from __future__ import annotations
 
+import re
 import time
 
 import pytest
@@ -225,7 +226,8 @@ def test_runs_with_the_owners_permissions(env, receiver):  # noqa: F811
     assert j["status"] == "failed" and "SECRET_PAY is hidden from you" in h["error"], h
     assert h["cells"] == 2 and h["rows"] == 1  # the first cell ran, the second was refused
     sent = receiver.json() if len(receiver.requests) > n else None
-    assert sent is not None and "1000" not in receiver.requests[-1]["body"].decode()
+    # the hidden AMOUNT (1000) is not sent; a standalone number, not digits inside a timestamp or an id
+    assert sent is not None and not re.search(r"(?<![\w.])1000(?![\w.])", receiver.requests[-1]["body"].decode())
     # ops has per-table restrictions on the database, so saved results are hidden from ops (as for any notebook)
     assert c.get(f"/api/notebooks/{nb['id']}").json()["results_hidden"] is True
     as_user(c, sid, "root")
