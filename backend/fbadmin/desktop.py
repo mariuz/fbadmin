@@ -101,6 +101,20 @@ class DesktopApi:
         return result if isinstance(result, str) else result[0]
 
 
+def _webview_start_options(webview) -> dict:
+    """The native right-click menu (Cut, Copy, Paste in the editor and in fields, issue #16): pywebview shows it
+    only in its debug mode, which here keeps the developer tools closed and pywebview's log quiet.
+    FBADMIN_DESKTOP_CONTEXT_MENU=0 turns it off (pywebview's default: no menu at all)."""
+    if os.environ.get("FBADMIN_DESKTOP_CONTEXT_MENU", "1").strip().lower() in ("0", "false", "no", "off"):
+        return {}
+    try:
+        webview.settings["OPEN_DEVTOOLS_IN_DEBUG"] = False
+    except Exception:  # noqa: BLE001 - an older pywebview without the setting would open the tools: keep it off
+        return {}
+    os.environ.setdefault("PYWEBVIEW_LOG", "warning")
+    return {"debug": True}
+
+
 def _handle_sigterm(webview) -> None:
     """Quit cleanly on SIGTERM (logout, ``kill``): close the window / leave the wait loop.
 
@@ -148,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             webview.create_window(f"fbadmin {__version__}", srv.url, width=1400, height=900,
                                   min_size=(900, 600), js_api=DesktopApi(webview))
-            webview.start()  # blocks until the window is closed
+            webview.start(**_webview_start_options(webview))  # blocks until the window is closed
         except Exception as exc:  # noqa: BLE001 - no GUI backend (e.g. headless Linux)
             log.warning("cannot open a native window (%s); using the web browser", exc)
         else:

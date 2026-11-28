@@ -212,6 +212,7 @@ export function QueryTool(props: { serverId: string; dbId: string; schema?: stri
   useEffect(() => { setOpenTransaction(txKey, txOpen); }, [txOpen]);
   useEffect(() => () => setOpenTransaction(txKey, false), []);
   const [maxRows, setMaxRows] = useState(1000); // 0: execute and fetch all (issue #5)
+  const [execMenu, setExecMenu] = useState(false);
   const [fetchingAll, setFetchingAll] = useState(false);
   const [withPlan, setWithPlan] = useState(false);
   const [withStats, setWithStats] = useState(false);
@@ -279,7 +280,8 @@ export function QueryTool(props: { serverId: string; dbId: string; schema?: stri
   const askParams = (names: string[]) =>
     new Promise<Record<string, unknown> | null>((resolve) => setParamReq({ names, resolve }));
 
-  const run = async (text?: string) => {
+  const run = async (text?: string, opts: { fetchAll?: boolean } = {}) => {
+    const everything = maxRows === 0 || !!opts.fetchAll; // Rows = all, or Execute + Fetch all (issue #13)
     const v = view.current;
     let q = text ?? (v ? selectionOrAll(v) : sql);
     let base = 0;
@@ -308,7 +310,7 @@ export function QueryTool(props: { serverId: string; dbId: string; schema?: stri
     const started = performance.now();
     try {
       let sid = await ensureSession();
-      const body = { sql: q, autocommit, with_plan: withPlan, with_stats: withStats, max_rows: maxRows || FETCH_ALL_PAGE, params };
+      const body = { sql: q, autocommit, with_plan: withPlan, with_stats: withStats, max_rows: everything ? FETCH_ALL_PAGE : maxRows, params };
       let r: ScriptResult;
       try {
         r = await api.runQuery(sid, body);
@@ -321,7 +323,7 @@ export function QueryTool(props: { serverId: string; dbId: string; schema?: stri
       }
       setResult(r);
       setTxOpen(r.transaction_open);
-      if (maxRows === 0 && r.cursor_open && !r.error) {
+      if (everything && r.cursor_open && !r.error) {
         const last = r.results.filter((x) => x.kind === "select").slice(-1)[0];
         void fetchAll(last?.rows ?? [], sid);
       }
@@ -369,11 +371,14 @@ export function QueryTool(props: { serverId: string; dbId: string; schema?: stri
 
   /** One page of the open cursor, appended to the last result set. */
   const fetchPage = async (sid: string, rows: number) => {
+    const t0 = performance.now();
     const f = await api.fetchMore(sid, rows);
+    const ms = performance.now() - t0;
     setResult((r) => {
       if (!r) return r;
       const results = r.results.map((x) => (x.kind === "select" && x === r.results.filter((y) => y.kind === "select").slice(-1)[0]
-        ? { ...x, rows: [...(x.rows ?? []), ...f.rows], row_count: (x.row_count ?? 0) + f.rows.length, truncated: f.has_more }
+        ? { ...x, rows: [...(x.rows ?? []), ...f.rows], row_count: (x.row_count ?? 0) + f.rows.length, truncated: f.has_more,
+            fetch_ms: (x.fetch_ms ?? 0) + ms } // the Messages tab shows the real count and the fetch time (issue #12)
         : x));
       return { ...r, results, cursor_open: f.has_more, transaction_open: f.transaction_open };
     });
@@ -546,9 +551,22 @@ export function QueryTool(props: { serverId: string; dbId: string; schema?: stri
             <IconSpinner className="spin" /> {cancelling ? t("Cancelling…") : t("Cancel ({seconds} s)", { seconds: elapsed.toFixed(1) })}
           </button>
         ) : (
-          <button className="btn primary" onClick={() => run()} title={t("Execute (F5 / Ctrl+Enter). Runs the selection if any.")}>
-            <IconPlay /> {t("Execute")}
-          </button>
+          <div className="split" style={{ position: "relative" }}>
+            <button className="btn primary" onClick={() => run()} title={t("Execute (F5 / Ctrl+Enter). Runs the selection if any.")}>
+              <IconPlay /> {t("Execute")}
+            </button>
+            <button className="btn primary" aria-label={t("More ways to execute")} aria-haspopup="menu" aria-expanded={execMenu}
+              onClick={() => setExecMenu(!execMenu)}>▾</button>
+            {execMenu && (
+              <div className="ctx" role="menu" style={{ position: "absolute", left: 0, top: "100%", minWidth: 260, zIndex: 20 }}
+                onMouseLeave={() => setExecMenu(false)}>
+                <button role="menuitem" onClick={() => { setExecMenu(false); void run(undefined, { fetchAll: true }); }}
+                  title={t("Execute, then fetch every row of the result (whatever the Rows setting)")}>
+                  {t("Execute + Fetch all")} <span className="muted">Shift+F5 / Shift+Ctrl+Enter</span>
+                </button>
+              </div>
+            )}
+          </div>
         )}
         <button className="btn" onClick={explain} title={t("Show the execution plan without running")}><IconPlan /> {t("Explain")}</button>
         {options && options.engine_major >= 5 && (
@@ -614,6 +632,7 @@ export function QueryTool(props: { serverId: string; dbId: string; schema?: stri
           value={sql}
           onChange={setSql}
           onExecute={(text) => run(text)}
+          onExecuteFetchAll={(text) => run(text, { fetchAll: true })}
           onExplain={() => explain()}
           onMacro={(key) => {
             const m = getPrefs().macros.find((x) => x.key === key);
@@ -694,14 +713,20 @@ export function QueryTool(props: { serverId: string; dbId: string; schema?: stri
                   <div className="muted">{t("-- line {line} · {ms} ms", { line: r.line, ms: r.elapsed_ms })}</div>
                   <div>{r.sql.length > 300 ? r.sql.slice(0, 300) + "…" : r.sql}</div>
                   <div className={r.kind === "error" ? "err" : "ok"}>
-                    {r.kind === "error" ? t("ERROR:") + " " : ""}{r.message}
-                    {r.truncated ? " — " + t("first {count} rows; more available", { count: r.row_count?.toLocaleString() ?? "" }) : ""}
+                    {r.kind === "error" ? t("ERROR:") + " " : ""}
+                    {r.kind === "select"
+                      ? t("{count} row(s) fetched", { count: (r.row_count ?? r.rows?.length ?? 0).toLocaleString() })
+                        + (r.truncated ? " — " + t("more available") : "")
+                      : r.message}
                   </div>
+                  {!!r.fetch_ms && <div className="muted">{t("Fetched later: {ms} ms", { ms: r.fetch_ms.toFixed(2) })}</div>}
                   {r.stats && <StatsTable stats={r.stats} />}
                 </div>
               ))}
               {result?.error && result.results.length === 0 && <div className="err">{result.error.message}</div>}
-              {result && <div className="muted" style={{ paddingTop: 8 }}>{t("Total: {ms} ms", { ms: result.elapsed_ms })}</div>}
+              {result && <div className="muted" style={{ paddingTop: 8 }}>{t("Total: {ms} ms", {
+                ms: (result.elapsed_ms + result.results.reduce((n, x) => n + (x.fetch_ms ?? 0), 0)).toFixed(2),
+              })}</div>}
             </div>
           )}
           {pane === "plan" && (

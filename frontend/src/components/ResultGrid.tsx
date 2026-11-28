@@ -1,12 +1,19 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ColumnInfo } from "../types";
 import { buildXlsx } from "../lib/xlsx";
 import { getPrefs } from "../prefs";
-import { t } from "../i18n";
+import { N_, t } from "../i18n";
 import { IconCopy, IconDownload, IconFilter, IconSpinner, IconX } from "./Icons";
+import { ContextMenu, type MenuItem } from "./ContextMenu";
+import {
+  COPY_FORMATS, NUMERIC, cellText, formatBlock, isoSpace, tableName, toDelimited, toInserts, toJson, toMarkdown,
+  type CopyFormat,
+} from "./gridCopy";
+import * as G from "./gridSelection";
 
 const ROW_H = 25;
-const NUMERIC = /INT|NUMERIC|DOUBLE|FLOAT|DECFLOAT|SMALLINT|BIGINT/;
+
+export { cellText, toDelimited, toInserts, toMarkdown } from "./gridCopy";
 
 /** Text shown in grid cells: honours the date format preference. */
 export function displayValue(v: unknown, type: string): string {
@@ -17,54 +24,6 @@ export function displayValue(v: unknown, type: string): string {
     if (d && !isNaN(d.getTime())) return type.startsWith("DATE") ? d.toLocaleDateString() : d.toLocaleString();
   }
   return /TIMESTAMP/.test(type) ? isoSpace(s) : s;
-}
-
-/** "2024-07-01T10:11:12" -> "2024-07-01 10:11:12": only the date/time separator (zone names contain "T"). */
-const isoSpace = (s: string) => s.replace(/^(\d{4}-\d{2}-\d{2})T/, "$1 ");
-
-export function cellText(v: unknown): string {
-  if (v === null || v === undefined) return "";
-  if (typeof v === "boolean") return v ? "true" : "false";
-  return String(v);
-}
-
-function csvEscape(v: unknown, sep: string): string {
-  if (v === null || v === undefined) return "";
-  const s = cellText(v);
-  return s.includes(sep) || s.includes('"') || s.includes("\n") ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
-export function toDelimited(cols: ColumnInfo[], rows: unknown[][], sep = ","): string {
-  return [cols.map((c) => csvEscape(c.name, sep)).join(sep), ...rows.map((r) => r.map((v) => csvEscape(v, sep)).join(sep))].join("\n");
-}
-
-const quoteIdent = (n: string) => (/^[A-Z][A-Z0-9_$]*$/.test(n) ? n : `"${n.replace(/"/g, '""')}"`);
-
-function sqlLiteral(v: unknown, type: string): string {
-  if (v === null || v === undefined) return "NULL";
-  if (typeof v === "boolean") return v ? "TRUE" : "FALSE";
-  const s = String(v);
-  if (NUMERIC.test(type) && /^-?\d+(\.\d+)?(e[-+]?\d+)?$/i.test(s)) return s;
-  if (/^0x[0-9A-F]+$/.test(s) && /BLOB|CHAR/.test(type)) return `x'${s.slice(2)}'`;
-  // Firebird parses "YYYY-MM-DD HH:MM:SS.ffff [zone]": no "T", at most 4 fraction digits
-  if (/TIMESTAMP|DATE|TIME/.test(type)) return `'${isoSpace(s).replace(/(:\d{2}\.\d{4})\d+/, "$1")}'`;
-  return `'${s.replace(/'/g, "''")}'`;
-}
-
-export function toInserts(table: string, cols: ColumnInfo[], rows: unknown[][]): string {
-  const names = cols.map((c) => quoteIdent(c.name)).join(", ");
-  return rows
-    .map((r) => `INSERT INTO ${quoteIdent(table)} (${names}) VALUES (${r.map((v, i) => sqlLiteral(v, cols[i].type)).join(", ")});`)
-    .join("\n") + "\n";
-}
-
-export function toMarkdown(cols: ColumnInfo[], rows: unknown[][]): string {
-  const esc = (v: unknown) => (v === null || v === undefined ? "NULL" : cellText(v).replace(/\|/g, "\\|").replace(/\n/g, " "));
-  return [
-    `| ${cols.map((c) => esc(c.name)).join(" | ")} |`,
-    `| ${cols.map((c) => (NUMERIC.test(c.type) ? "---:" : "---")).join(" | ")} |`,
-    ...rows.map((r) => `| ${r.map(esc).join(" | ")} |`),
-  ].join("\n") + "\n";
 }
 
 export function download(name: string, text: string | Uint8Array<ArrayBuffer>, type = "text/csv") {
@@ -145,7 +104,23 @@ export function CellViewer(props: { column: ColumnInfo; value: unknown; onClose:
 }
 
 // ------------------------------------------------------------------- grid
-/** Read-only, virtualized result grid. */
+// the Copy menu's labels (gridCopy.ts stays free of the i18n module), for the translation extractor
+void [N_("Copy"), N_("Copy with headers"), N_("Copy as IN list"), N_("Copy as INSERT statements"),
+  N_("Copy as UPDATE statements"), N_("Copy as UPDATE OR INSERT statements"), N_("Copy as CSV"), N_("Copy as JSON"),
+  N_("Copy as Markdown table")];
+
+/** Width that fits a column's header and values (best fit), measured with the grid's font. */
+function fitWidth(el: HTMLElement | null, header: string, values: string[]): number {
+  const ctx = document.createElement("canvas").getContext("2d");
+  if (!ctx) return 120;
+  const cs = el ? getComputedStyle(el) : null;
+  ctx.font = cs ? `${cs.fontSize} ${cs.fontFamily}` : "13px sans-serif";
+  let w = ctx.measureText(header).width;
+  for (const v of values) w = Math.max(w, ctx.measureText(v.slice(0, 200)).width);
+  return Math.min(600, Math.max(40, Math.ceil(w) + 22));
+}
+
+/** Read-only, virtualized result grid: spreadsheet-style selection, copy formats and a context menu (issues #14-#16). */
 export function ResultGrid(props: {
   columns: ColumnInfo[];
   rows: unknown[][];
@@ -162,16 +137,21 @@ export function ResultGrid(props: {
   const scroller = useRef<HTMLDivElement | null>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [height, setHeight] = useState(600);
-  const [sel, setSel] = useState<[number, number] | null>(null);
+  const [selection, setSelection] = useState<G.Selection | null>(null);
+  const sel = selection?.active ?? null;
   const [sort, setSort] = useState<{ col: number; desc: boolean } | null>(null);
   const [filter, setFilter] = useState("");
   const [showFilter, setShowFilter] = useState(false);
   const [viewer, setViewer] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [copyOpen, setCopyOpen] = useState(false);
+  const [menu, setMenu] = useState<{ x: number; y: number; cell: G.Cell | null } | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
   const [widths, setWidths] = useState<Record<number, number>>({});
   // number of leading columns kept visible while scrolling sideways
   const [frozen, setFrozen] = useState(0);
   const headRow = useRef<HTMLTableRowElement>(null);
+  const dragging = useRef(false);
   const [offsets, setOffsets] = useState<number[]>([]);
   useLayoutEffect(() => {
     if (!frozen || !headRow.current) { setOffsets([]); return; }
@@ -181,6 +161,13 @@ export function ResultGrid(props: {
     for (let i = 0; i < frozen && i + 1 < cells.length; i++) { out.push(left); left += cells[i + 1].offsetWidth; }
     setOffsets(out);
   }, [frozen, widths, columns]);
+  // positions follow the shown order: another order or filter starts a new selection
+  useEffect(() => { setSelection(null); }, [sort, filter, columns]);
+  useEffect(() => {
+    const up = () => { dragging.current = false; };
+    window.addEventListener("mouseup", up);
+    return () => window.removeEventListener("mouseup", up);
+  }, []);
 
   const startResize = (e: React.MouseEvent, ci: number) => {
     e.preventDefault();
@@ -219,17 +206,17 @@ export function ResultGrid(props: {
     return out;
   };
   const sorted = useMemo(() => arrange(rows), [rows, sort, columns, filter]);
+  const shown = useMemo(() => sorted.map((x) => x.r), [sorted]);
 
   const first = Math.max(0, Math.floor(scrollTop / ROW_H) - 10);
   const count = Math.ceil(height / ROW_H) + 20;
   const visible = sorted.slice(first, first + count);
-  const shownRows = () => sorted.map((x) => x.r);
   const base = props.name ?? "result";
   const exports: Array<[string, (rows: unknown[][]) => void]> = [
     ["CSV", (rs) => download(`${base}.csv`, toDelimited(columns, rs))],
     ["TSV", (rs) => download(`${base}.tsv`, toDelimited(columns, rs, "\t"), "text/tab-separated-values")],
-    ["JSON", (rs) => download(`${base}.json`, JSON.stringify(rs.map((r) => Object.fromEntries(columns.map((c, i) => [c.name, r[i]]))), null, 2), "application/json")],
-    ["SQL INSERT", (rs) => download(`${base}.sql`, toInserts(props.name && /^[A-Z_][A-Z0-9_$]*$/i.test(props.name) ? props.name : "TABLE_NAME", columns, rs), "text/sql")],
+    ["JSON", (rs) => download(`${base}.json`, toJson(columns, rs), "application/json")],
+    ["SQL INSERT", (rs) => download(`${base}.sql`, toInserts(tableName(props.name), columns, rs), "text/sql")],
     ["Markdown", (rs) => download(`${base}.md`, toMarkdown(columns, rs), "text/markdown")],
     ["Excel (XLSX)", (rs) => download(`${base}.xlsx`, buildXlsx(columns, rs, base) as Uint8Array<ArrayBuffer>, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")],
   ];
@@ -239,7 +226,90 @@ export function ResultGrid(props: {
     const all = await props.onFetchAll!();
     if (all) fn(arrange(all).map((x) => x.r));
   };
+  const runExport = (fn: (rows: unknown[][]) => void, loadedOnly = false) => {
+    if (canFetchAll && !loadedOnly) void exportAll(fn);
+    else fn(shown);
+  };
 
+  // --- copy: the selection when it has more than one cell, else the whole (loaded) result
+  const selected = G.cellCount(selection, shown.length);
+  const scope = () => (selected > 1
+    ? G.block(selection, shown.length)
+    : { rows: shown.map((_, i) => i), cols: columns.map((_, i) => i) });
+  const copy = (format: CopyFormat) => {
+    const values = selected > 1
+      ? G.cells(selection, shown.length).map(([r, c]) => ({ v: shown[r][c], type: columns[c]?.type ?? "" }))
+      : undefined;
+    const text = formatBlock(format, columns, shown, scope(), props.name, values);
+    void navigator.clipboard?.writeText(text);
+    const n = selected > 1 ? selected : shown.length;
+    setCopied(selected > 1 ? t("Copied {n} cells", { n: n.toLocaleString() }) : t("Copied {n} rows", { n: n.toLocaleString() }));
+    window.setTimeout(() => setCopied(null), 2500);
+  };
+  const copyItems = (): MenuItem[] => COPY_FORMATS.map((f) => (f === null ? { separator: true as const }
+    : { label: t(f.label), onClick: () => copy(f.id) }));
+
+  const bestFit = (ci: number) => {
+    const values = shown.slice(0, 2000).map((r) => {
+      const v = r[ci];
+      return v === null || v === undefined ? getPrefs().nullDisplay : displayValue(v, columns[ci]?.type ?? "");
+    });
+    const w = fitWidth(scroller.current, `${columns[ci]?.name ?? ""} ${columns[ci]?.type ?? ""}`, values);
+    setWidths((old) => ({ ...old, [ci]: w }));
+  };
+
+  const menuItems = (cell: G.Cell | null): MenuItem[] => {
+    const items: MenuItem[] = [];
+    if (canFetchAll && !props.fetchingAll) items.push({ label: t("Fetch all"), onClick: () => void props.onFetchAll!() });
+    if (props.fetchingAll && props.onStopFetchAll) items.push({ label: t("Stop fetching"), onClick: props.onStopFetchAll });
+    if (items.length) items.push({ separator: true });
+    items.push({ header: selected > 1 ? t("{n} selected cells", { n: selected.toLocaleString() }) : t("All {n} rows", { n: shown.length.toLocaleString() }) });
+    items.push(...copyItems(), { separator: true });
+    items.push({
+      label: t("Export"), children: [
+        ...(canFetchAll ? [{ header: t("All rows (fetches the rest first)") } as MenuItem] : []),
+        ...exports.map(([label, fn]) => ({ label, onClick: () => runExport(fn) })),
+        ...(canFetchAll ? [{ header: t("Only the {n} loaded rows", { n: rows.length.toLocaleString() }) } as MenuItem,
+          ...exports.map(([label, fn]) => ({ label, onClick: () => runExport(fn, true) }))] : []),
+      ],
+    });
+    if (cell) {
+      const [r, c] = cell;
+      items.push({ separator: true }, { label: t("Cell viewer"), onClick: () => setViewer(true) }, { separator: true },
+        { label: t("Select row"), onClick: () => setSelection(G.clickRow(null, r, columns.length, {})) },
+        { label: t("Select column"), onClick: () => setSelection(G.clickColumn(null, c, shown.length, {})) });
+    } else items.push({ separator: true });
+    items.push({ label: t("Select all"), onClick: () => setSelection(G.selectAll(shown.length, columns.length)) }, { separator: true });
+    if (cell) items.push({ label: t("Best fit column"), onClick: () => bestFit(cell[1]) });
+    items.push({ label: t("Best fit all columns"), onClick: () => columns.forEach((_, i) => bestFit(i)) });
+    if (cell) items.push({ label: t("Freeze up to this column"), onClick: () => setFrozen(cell[1] + 1) });
+    if (frozen) items.push({ label: t("Unfreeze columns"), onClick: () => setFrozen(0) });
+    return items;
+  };
+
+  const onKey = (e: React.KeyboardEvent) => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key.toLowerCase() === "a") {
+      e.preventDefault();
+      setSelection(G.selectAll(shown.length, columns.length));
+      return;
+    }
+    if (mod && e.key.toLowerCase() === "c") {
+      e.preventDefault();
+      if (e.shiftKey) copy("tsv-headers");
+      else if (selected > 1 || !sel) copy("tsv");
+      else void navigator.clipboard?.writeText(cellText(shown[sel[0]]?.[sel[1]]));
+      return;
+    }
+    if (!selection) return;
+    const mv: Record<string, [number, number]> = { ArrowDown: [1, 0], ArrowUp: [-1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+    if (mv[e.key]) {
+      e.preventDefault();
+      setSelection(G.move(selection, mv[e.key][0], mv[e.key][1], shown.length, columns.length, e.shiftKey));
+    }
+  };
+
+  const frozenOptions = [...new Set([1, 2, 3].filter((n) => n <= columns.length).concat(frozen > 3 ? [frozen] : []))];
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       <div className="toolbar">
@@ -247,6 +317,7 @@ export function ResultGrid(props: {
           {filter
             ? t("{shown} of {count} rows", { shown: sorted.length.toLocaleString(), count: rows.length.toLocaleString() + (props.hasMore ? "+" : "") })
             : t("{count} rows", { count: rows.length.toLocaleString() + (props.hasMore ? "+" : "") })}
+          {selected > 1 && <> · {t("{n} selected cells", { n: selected.toLocaleString() })}</>}
         </span>
         {props.hasMore && !props.fetchingAll && (
           <button className="btn small" disabled={props.loadingMore} onClick={props.onLoadMore} title={t("Fetch the next rows from the open cursor")}>
@@ -260,27 +331,39 @@ export function ResultGrid(props: {
           <span className="muted" role="status"><IconSpinner size={13} className="spin" /> {t("Fetching all rows…")}</span>
           <button className="btn small" onClick={props.onStopFetchAll} title={t("Stop, keeping the rows fetched so far")}>{t("Stop")}</button>
         </>}
+        {copied && <span className="muted" role="status">{copied}</span>}
         <span className="grow" />
         <button className={"btn small" + (showFilter ? " on" : "")} onClick={() => setShowFilter(!showFilter)} title={t("Filter rows")}><IconFilter size={13} /></button>
         {showFilter && <input className="text" autoFocus placeholder={t("filter rows…")} value={filter} onChange={(e) => setFilter(e.target.value)} style={{ width: 180, padding: "2px 6px" }} />}
         <label title={t("Keep the first columns visible while scrolling sideways")}>{t("Freeze")}{" "}
           <select className="text" value={frozen} onChange={(e) => setFrozen(Number(e.target.value))}>
             <option value={0}>{t("none")}</option>
-            {[1, 2, 3].filter((n) => n <= columns.length).map((n) => <option key={n} value={n}>{t("{n} columns", { n })}</option>)}
-            {sel && sel[1] + 1 > 3 && <option value={sel[1] + 1}>{t("up to {column}", { column: columns[sel[1]]?.name ?? "" })}</option>}
+            {frozenOptions.map((n) => <option key={n} value={n}>{n <= 3 ? t("{n} columns", { n }) : t("up to {column}", { column: columns[n - 1]?.name ?? "" })}</option>)}
+            {sel && sel[1] + 1 > 3 && sel[1] + 1 !== frozen && <option value={sel[1] + 1}>{t("up to {column}", { column: columns[sel[1]]?.name ?? "" })}</option>}
           </select>
         </label>
         <button className={"btn small" + (viewer ? " on" : "")} onClick={() => setViewer(!viewer)} title={t("Show the selected cell in full (text, JSON, hex, image)")}>{t("Cell viewer")}</button>
-        <button className="btn small" title={t("Copy rows as TSV (paste into a spreadsheet)")} onClick={() => navigator.clipboard?.writeText(toDelimited(columns, shownRows(), "\t"))}><IconCopy size={13} /> {t("Copy")}</button>
+        <div className="split" style={{ position: "relative" }}>
+          <button className="btn small" title={selected > 1 ? t("Copy the selected cells (paste into a spreadsheet)") : t("Copy rows as TSV (paste into a spreadsheet)")}
+            onClick={() => copy(selected > 1 ? "tsv" : "tsv-headers")}><IconCopy size={13} /> {t("Copy")}</button>
+          <button className="btn small" aria-label={t("Copy as…")} aria-haspopup="menu" aria-expanded={copyOpen} onClick={() => setCopyOpen(!copyOpen)}>▾</button>
+          {copyOpen && (
+            <div className="ctx" role="menu" style={{ position: "absolute", right: 0, top: "100%", minWidth: 230 }} onMouseLeave={() => setCopyOpen(false)}>
+              <div className="ctx-head">{selected > 1 ? t("{n} selected cells", { n: selected.toLocaleString() }) : t("All {n} rows", { n: shown.length.toLocaleString() })}</div>
+              {COPY_FORMATS.map((f, i) => (f === null ? <hr key={i} role="separator" />
+                : <button key={f.id} role="menuitem" onClick={() => { setCopyOpen(false); copy(f.id); }}>{t(f.label)}</button>))}
+            </div>
+          )}
+        </div>
         <div style={{ position: "relative" }}>
           <button className="btn small" onClick={() => setExportOpen(!exportOpen)}><IconDownload size={13} /> {t("Export")} ▾</button>
           {exportOpen && (
             <div className="ctx" style={{ position: "absolute", right: 0, top: "100%", minWidth: 150 }} onMouseLeave={() => setExportOpen(false)}>
               {canFetchAll && <div className="ctx-head">{t("All rows (fetches the rest first)")}</div>}
-              {exports.map(([label, fn]) => <button key={label} disabled={props.fetchingAll} onClick={() => { setExportOpen(false); if (canFetchAll) void exportAll(fn); else fn(shownRows()); }}>{label}</button>)}
+              {exports.map(([label, fn]) => <button key={label} disabled={props.fetchingAll} onClick={() => { setExportOpen(false); runExport(fn); }}>{label}</button>)}
               {canFetchAll && <>
                 <div className="ctx-head">{t("Only the {n} loaded rows", { n: rows.length.toLocaleString() })}</div>
-                {exports.map(([label, fn]) => <button key={`loaded-${label}`} onClick={() => { setExportOpen(false); fn(shownRows()); }}>{label}</button>)}
+                {exports.map(([label, fn]) => <button key={`loaded-${label}`} onClick={() => { setExportOpen(false); runExport(fn, true); }}>{label}</button>)}
               </>}
             </div>
           )}
@@ -294,33 +377,30 @@ export function ResultGrid(props: {
           }}
           style={{ flex: 1, overflow: "auto", outline: "none", minWidth: 0 }}
           tabIndex={0}
-          onScroll={(e) => {
-            const el = e.target as HTMLDivElement;
-            setScrollTop(el.scrollTop);
-          }}
-          onKeyDown={(e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key === "c" && sel) navigator.clipboard?.writeText(cellText(sorted[sel[0]]?.r[sel[1]]));
-            if (!sel) return;
-            const [r, c] = sel;
-            const mv: Record<string, [number, number]> = { ArrowDown: [r + 1, c], ArrowUp: [r - 1, c], ArrowLeft: [r, c - 1], ArrowRight: [r, c + 1] };
-            if (mv[e.key]) {
-              e.preventDefault();
-              const [nr, nc] = mv[e.key];
-              if (nr >= 0 && nr < sorted.length && nc >= 0 && nc < columns.length) setSel([nr, nc]);
-            }
+          onScroll={(e) => setScrollTop((e.target as HTMLDivElement).scrollTop)}
+          onKeyDown={onKey}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            const td = (e.target as HTMLElement).closest("td[data-c]") as HTMLElement | null;
+            const cell: G.Cell | null = td ? [Number(td.dataset.r), Number(td.dataset.c)] : null;
+            if (cell && !G.isSelected(selection, cell)) setSelection(G.single(cell));
+            setMenu({ x: e.clientX, y: e.clientY, cell: cell ?? sel });
           }}
         >
-          <table className="grid">
+          <table className="grid grid-select" role="grid" aria-multiselectable="true" aria-label={t("Result")}>
             <thead>
               <tr ref={headRow}>
-                <th className="rn">#</th>
+                <th className="rn corner" title={t("Select all")} onClick={() => setSelection(G.selectAll(shown.length, columns.length))}>#</th>
                 {columns.map((c, i) => (
-                  <th key={i} style={{ cursor: "pointer", position: "sticky", ...colStyle(i, true) }} title={t("Click to sort, drag the right edge to resize")}
-                    onClick={() => setSort(sort?.col === i ? (sort.desc ? null : { col: i, desc: true }) : { col: i, desc: false })}>
+                  <th key={i} style={{ cursor: "pointer", position: "sticky", ...colStyle(i, true) }} title={t("Click to sort, Alt+click to select the column, drag the right edge to resize")}
+                    onClick={(e) => {
+                      if (e.altKey) { setSelection((s) => G.clickColumn(s, i, shown.length, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey })); return; }
+                      setSort(sort?.col === i ? (sort.desc ? null : { col: i, desc: true }) : { col: i, desc: false });
+                    }}>
                     {c.name} {sort?.col === i ? (sort.desc ? "▼" : "▲") : ""}
                     <span className="ty">{c.type.toLowerCase()}</span>
                     <span className="col-resizer" onMouseDown={(e) => startResize(e, i)} onClick={(e) => e.stopPropagation()}
-                      onDoubleClick={(e) => { e.stopPropagation(); setWidths((w) => { const n = { ...w }; delete n[i]; return n; }); }} />
+                      onDoubleClick={(e) => { e.stopPropagation(); bestFit(i); }} />
                   </th>
                 ))}
               </tr>
@@ -331,13 +411,26 @@ export function ResultGrid(props: {
                 const ri = first + k;
                 return (
                   <tr key={orig} style={{ height: ROW_H }}>
-                    <td className="rn">{ri + 1}</td>
+                    <td className={"rn" + (G.isRowSelected(selection, ri, columns.length) ? " rsel" : "")}
+                      onMouseDown={(e) => { if (e.button !== 0) return; e.preventDefault(); setSelection((s) => G.clickRow(s, ri, columns.length, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey })); }}>
+                      {ri + 1}
+                    </td>
                     {r.map((v, ci) => {
                       const isNull = v === null || v === undefined;
-                      const cls = [isNull ? "null" : "", NUMERIC.test(columns[ci]?.type ?? "") ? "num" : "", sel && sel[0] === ri && sel[1] === ci ? "sel" : ""].join(" ");
+                      const on = G.isSelected(selection, [ri, ci]);
+                      const act = sel && sel[0] === ri && sel[1] === ci;
+                      const cls = [isNull ? "null" : "", NUMERIC.test(columns[ci]?.type ?? "") ? "num" : "", on ? "insel" : "", act ? "sel" : ""].join(" ");
                       return (
-                        <td key={ci} className={cls} style={colStyle(ci)} title={isNull ? "NULL" : cellText(v).slice(0, 500)}
-                          onClick={() => setSel([ri, ci])} onDoubleClick={() => { setSel([ri, ci]); setViewer(true); }}>
+                        <td key={ci} className={cls} style={colStyle(ci)} title={isNull ? "NULL" : cellText(v).slice(0, 500)} data-r={ri} data-c={ci}
+                          aria-selected={on}
+                          onMouseDown={(e) => {
+                            if (e.button !== 0) return;
+                            if (e.shiftKey) e.preventDefault(); // no text selection while extending
+                            dragging.current = true;
+                            setSelection((s) => G.clickCell(s, [ri, ci], { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey }));
+                          }}
+                          onMouseEnter={(e) => { if (dragging.current && e.buttons === 1) setSelection((s) => (s ? G.dragTo(s, [ri, ci]) : s)); }}
+                          onDoubleClick={() => { setSelection(G.single([ri, ci])); setViewer(true); }}>
                           {isNull ? getPrefs().nullDisplay : displayValue(v, columns[ci]?.type ?? "").slice(0, 1000)}
                         </td>
                       );
@@ -357,6 +450,7 @@ export function ResultGrid(props: {
           </div>
         )}
       </div>
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.cell)} onClose={() => setMenu(null)} />}
     </div>
   );
 }

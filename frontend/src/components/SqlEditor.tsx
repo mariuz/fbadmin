@@ -22,6 +22,7 @@ import { nameOptions } from "./sqlComplete";
 /** Configurable editor actions and their default key bindings (CodeMirror key syntax). */
 export const EDITOR_ACTIONS: Array<{ id: string; label: string; keys: string[] }> = [
   { id: "execute", label: N_("Execute"), keys: ["Mod-Enter", "F5"] },
+  { id: "execute_fetch_all", label: N_("Execute + Fetch all"), keys: ["Shift-Mod-Enter", "Shift-F5"] },
   { id: "explain", label: N_("Explain plan"), keys: ["F7"] },
   { id: "format", label: N_("Format SQL"), keys: ["Shift-Alt-f"] },
   { id: "comment", label: N_("Toggle comment"), keys: ["Mod-/"] },
@@ -198,6 +199,8 @@ export interface SqlEditorProps {
   onFormatError?: (msg: string) => void;
   /** Ctrl/Cmd+Enter or F5 */
   onExecute?: (selectionOrAll: string) => void;
+  /** Shift + the execute keys: execute and fetch every row (issue #13) */
+  onExecuteFetchAll?: (selectionOrAll: string) => void;
   /** F7 by default */
   onExplain?: () => void;
   /** Ctrl/Cmd+1..9: run the macro bound to that key */
@@ -248,6 +251,9 @@ export function SqlEditor(props: SqlEditorProps) {
         miniComp.current.of(getPrefs().minimap && !props.readOnly ? minimapExt : []),
         keymap.of([
           ...actionKeys("execute").map((key) => ({ key, run: exec })),
+          ...actionKeys("execute_fetch_all").map((key) => ({
+            key, run: (v: EditorView) => { cbs.current.onExecuteFetchAll?.(selectionOrAll(v)); return !!cbs.current.onExecuteFetchAll; },
+          })),
           ...actionKeys("explain").map((key) => ({ key, run: () => { cbs.current.onExplain?.(); return !!cbs.current.onExplain; } })),
           ...actionKeys("comment").map((key) => ({ key, run: toggleComment })),
           ...actionKeys("format").map((key) => ({

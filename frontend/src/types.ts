@@ -67,6 +67,8 @@ export interface StatementResult {
   plan?: string | null;
   stats?: Record<string, number> | null;
   elapsed_ms: number;
+  /** Time spent fetching more rows afterwards (Load more, Fetch all), in ms (issue #12). */
+  fetch_ms?: number;
 }
 
 export interface ScriptResult {

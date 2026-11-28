@@ -43,6 +43,14 @@ when you run another statement, commit or roll back.
 grows as it goes, and **Stop** keeps the rows fetched so far. **Rows: all** executes and fetches all
 in one step. All fetched rows are kept in the browser, so mind the size of very large results.
 
+**Execute + Fetch all** does it for one run, whatever the Rows setting: in the menu of the **▾** next to
+**Execute**, or with **Shift** and the execute keys (**Shift+F5**, **Shift+Ctrl+Enter**; configurable in the
+preferences). Use it for a reliable row count, to export or copy the complete result, or for statements that
+only finish when every row is fetched (an `EXECUTE BLOCK` that suspends rows while it updates).
+
+The **Messages** tab shows the number of rows fetched so far ("3,000 row(s) fetched — more available"), updated
+by Load more and Fetch all; the time those took is shown as *Fetched later* and included in the total.
+
 **Exports are never silently partial.** While the cursor is still open, the **Export** menu offers
 **All rows**, which fetches the rest first and then writes the complete result, or **Only the N
 loaded rows**. The grid's filter and sort apply to both.
@@ -64,9 +72,47 @@ expunges. These are a quick way to spot full table scans: compare *Seq. reads* w
 
 ## Results
 
-- Drag a column header's right edge to resize the column; double-click the edge to reset it.
-- **Freeze 1st** keeps the first column visible while you scroll sideways.
+- Drag a column header's right edge to resize the column; double-click the edge fits it to its contents.
+- **Freeze** keeps the first columns visible while you scroll sideways.
 - Export to CSV, TSV, JSON, SQL `INSERT`, Markdown or **Excel (XLSX)**.
+
+### Selecting cells
+
+The grid selects like a spreadsheet; the toolbar shows how many cells are selected.
+
+| Action | Selects |
+|---|---|
+| Click a cell | that cell |
+| **Shift**+click, **Shift**+arrow keys, or drag | the range from the active cell |
+| **Ctrl**+click (**Cmd** on macOS) | adds or removes a cell |
+| Click a **row number** (**Shift**/**Ctrl** for more) | whole rows |
+| **Alt**+click a column header (a plain click sorts) | the whole column |
+| Click the **#** corner, or **Ctrl+A** in the grid | everything |
+
+### Copying
+
+**Copy** copies the selection, or the whole result with its header row when at most one cell is selected.
+**Ctrl+C** copies the selection's values, **Ctrl+Shift+C** with the column names. The **▾** next to Copy offers:
+
+- **Copy** / **Copy with headers**: tab-separated, to paste into a spreadsheet;
+- **Copy as IN list**: the selected values as `(3, 4, 6, 9)` or `('A', 'O''Brien')`: in order, each once, without
+  NULLs, strings quoted and escaped, ready for `WHERE ID IN …`;
+- **Copy as INSERT / UPDATE / UPDATE OR INSERT statements**: one statement per row for the selected columns; the
+  first selected column is the key of `UPDATE … WHERE` and of `MATCHING`, so select the key first. The table is the
+  result's name when it is one, otherwise `TABLE_NAME`;
+- **Copy as CSV**, **JSON** or **Markdown table**.
+
+With rows still to fetch, the copies take the loaded rows; **Fetch all** first for the complete result (exports
+offer that themselves).
+
+### Context menu
+
+Right-click in the grid for **Fetch all** / **Stop fetching**, every copy format, **Export**, the **Cell viewer**,
+**Select row / column / all**, **Best fit column** / **Best fit all columns** and **Freeze up to this column**. It
+works on the selection, or on the clicked cell when that is outside the selection.
+
+In the desktop app, right-click elsewhere (the SQL editor, text fields) shows the usual Cut / Copy / Paste menu;
+`FBADMIN_DESKTOP_CONTEXT_MENU=0` turns it off.
 
 ## BLOBs in the data editor
 
