@@ -11,15 +11,21 @@ The version lives in one place: `__version__` in `backend/fbadmin/__init__.py`
 
 ## Release checklist
 
-1. Bump `__version__`, `deploy/helm/fbadmin/Chart.yaml` (`appVersion`, and `version` if the
-   chart changed) and the `<release>` entry in
+1. Bump `__version__`, `frontend/package.json` (and its lock file), `deploy/helm/fbadmin/Chart.yaml`
+   (`appVersion`, and `version` if the chart changed) and the `<release>` entry in
    `packaging/flatpak/io.github.mariuz.fbadmin.metainfo.xml`.
 2. Run `scripts/gen-api-types.sh` if the API changed; make sure CI is green.
 3. Write the release notes in `docs/release-notes/vX.Y.Z.md`; the release workflow puts them
    at the top of the GitHub Release, above the generated list of changes.
-4. Tag and push: `git tag -a v2.2.0 -m "fbadmin 2.2.0" && git push origin v2.2.0`.
+4. Check: `python3 scripts/check-release.py 2.3.0` (every version reference and the release notes).
+5. Tag, either:
+   * **from the Actions tab:** *Actions → Cut release → Run workflow*, with the version (and the branch or commit,
+     `main` by default). It runs the check above, makes sure the tag is new and that CI passed on the commit,
+     creates the tag and starts the three workflows below on it. *Only check* runs the checks without tagging.
+   * **or with git:** `git tag -a v2.3.0 -m "fbadmin 2.3.0" && git push origin v2.3.0`.
 
-The tag starts three workflows:
+The tag starts three workflows (the *Cut release* workflow starts them itself: a tag pushed with a workflow's own
+token does not trigger other workflows):
 
 | Workflow | Output |
 |---|---|

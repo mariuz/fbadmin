@@ -1,0 +1,89 @@
+# Cut a release from the Actions tab (Actions → Cut release → Run workflow): no local git needed.
+#
+# It checks that the commit is ready (scripts/check-release.py: every version reference and the release notes; the
+# tag is new; CI passed on the commit), creates the annotated tag vVERSION, and starts the release workflows on it:
+# release.yml (PyPI + GitHub Release), docker.yml (ghcr.io image) and desktop.yml (desktop and server packages,
+# attached to the release). A tag pushed with the workflow's own token does not start other workflows by itself
+# (GitHub prevents loops), so this workflow starts them explicitly; they behave exactly as on a pushed tag.
+# "Only check" runs the checks without tagging. See docs/PACKAGING.md.
+name: Cut release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, e.g. 2.3.0 (must match __version__ and have docs/release-notes/v<version>.md)"
+        required: true
+        type: string
+      ref:
+        description: "Branch or commit to release"
+        required: true
+        default: main
+        type: string
+      dry_run:
+        description: "Only check, do not tag"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write   # push the tag
+  actions: write    # start the release workflows on it
+
+concurrency:
+  group: cut-release
+  cancel-in-progress: false
+
+jobs:
+  cut:
+    name: Check, tag and start the release
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version }}
+      REF: ${{ inputs.ref }}
+      DRY_RUN: ${{ inputs.dry_run }}
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+      - name: Version, release notes and packaging metadata
+        run: python3 scripts/check-release.py "$VERSION"
+      - name: CI passed on this commit
+        run: |
+          sha=$(git rev-parse HEAD)
+          ok=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$sha&status=success" --jq '.total_count')
+          if [ "$ok" = 0 ]; then
+            echo "::error::No successful CI run for $sha ($REF): wait for CI, or release a commit where it passed"; exit 1
+          fi
+          echo "CI passed on $sha"
+      - name: The tag is new
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null; then
+            echo "::error::The tag v$VERSION exists already"; exit 1
+          fi
+      - name: Tag v${{ inputs.version }}
+        if: ${{ !inputs.dry_run }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "v$VERSION" -m "fbadmin $VERSION"
+          git push origin "v$VERSION"
+      - name: Start the release workflows on the tag
+        if: ${{ !inputs.dry_run }}
+        run: |
+          for wf in release.yml docker.yml desktop.yml; do
+            gh workflow run "$wf" --repo "$REPO" --ref "v$VERSION"
+          done
+      - name: Summary
+        run: |
+          sha=$(git rev-parse --short HEAD)
+          {
+            if [ "$DRY_RUN" = true ]; then echo "### Ready to release $VERSION ($REF, $sha): checked, not tagged"
+            else
+              echo "### Release $VERSION started"
+              echo "Tag \`v$VERSION\` on $sha ($REF). Follow the runs of **Release**, **Docker image** and **Desktop app**;"
+              echo "the release appears at https://github.com/$REPO/releases/tag/v$VERSION"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
