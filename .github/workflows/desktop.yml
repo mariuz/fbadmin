@@ -526,7 +526,7 @@ jobs:
         run: |
           health() { for _ in $(seq 1 60); do curl -fsS "http://127.0.0.1:$1/api/health" && return 0; sleep 1; done
                      sudo journalctl -u fbadmin --no-pager | tail -40; return 1; }
-          new=$(ls dist/packages/fbadmin-server_*.deb)
+          new=$(find dist/packages -name 'fbadmin-server_*.deb' | head -1)
           gh release download --repo ${{ github.repository }} --pattern 'fbadmin-server_*_amd64.deb' --dir prev || true
           old=$(find prev -name '*.deb' 2>/dev/null | head -1 || true)
           if [ -z "$old" ]; then echo "::notice::The latest release has no server deb: the upgrade is not tested"; fi
