@@ -1,4 +1,4 @@
-from fbadmin.sqlsplit import split_sql, strip_comments
+from fbadmin.sqlsplit import bind_params, script_params, split_sql, strip_comments
 
 
 def sqls(script):
@@ -109,3 +109,28 @@ def test_bind_params():
     assert script_params("select :b, ? from t; update t set x = :b, y = ?;") == ["B", "$1", "$2"]
     assert script_params('select :"lower" from t') == ["lower"]
     assert script_params("select q'{:not}' from t") == []
+
+
+def test_execute_block_input_parameters():
+    """Issue #18: markers in an EXECUTE BLOCK's input list are client parameters, :var in its body is not."""
+    sql = """-- search
+execute block (
+    XSEARCH varchar( 200) = :SEARCH_TERM, -- a :comment
+    XCASE   boolean = :CASE_SENSITIVE,
+    XN      numeric(18, 2) = ?,
+    XD      varchar(10) character set utf8 = ':not' )
+returns (TABLE_NAME varchar(63))
+as
+  declare procedure P (A int) returns (B int) as begin B = :A; suspend; end
+begin
+  for select RDB$RELATION_NAME from RDB$RELATIONS where RDB$RELATION_NAME like :XSEARCH into :TABLE_NAME do suspend;
+end"""
+    bound, names = bind_params(sql, [0])
+    assert names == ["SEARCH_TERM", "CASE_SENSITIVE", "$1"]
+    assert "= ?, -- a :comment" in bound and "boolean = ?," in bound and "':not'" in bound
+    assert "like :XSEARCH into :TABLE_NAME" in bound and "B = :A" in bound
+    assert script_params(sql + ";\nselect :x from rdb$database") == ["SEARCH_TERM", "CASE_SENSITIVE", "$1", "X"]
+    # no input list: nothing to bind
+    assert bind_params("execute block returns (x int) as begin x = :x; end", [0]) == (
+        "execute block returns (x int) as begin x = :x; end", [])
+    assert bind_params("EXECUTE BLOCK (A INT = :A", [0])[1] == []  # unbalanced: left to the server

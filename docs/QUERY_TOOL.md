@@ -17,8 +17,24 @@ runs. A name used several times is asked for once. Values are sent as text, and 
 converts them to the target type. Tick **NULL** to send a NULL. Values are remembered in
 the browser for the next run.
 
-Markers inside `CREATE PROCEDURE/FUNCTION/TRIGGER/PACKAGE` and `EXECUTE BLOCK` are
-left alone, because there `:var` refers to PSQL variables.
+Markers inside `CREATE PROCEDURE/FUNCTION/TRIGGER/PACKAGE` and in the body of an
+`EXECUTE BLOCK` are left alone, because there `:var` refers to PSQL variables. An
+`EXECUTE BLOCK` takes parameters in its input list:
+
+```sql
+execute block (XTERM varchar(200) = :SEARCH_TERM, XPREVIEW boolean = :PREVIEW_ONLY)
+returns (TABLE_NAME varchar(63))
+as begin
+  /* :XTERM and :XPREVIEW here are the block's own variables */
+end
+```
+
+## Formatting
+
+**Format** (Shift+Alt+F) formats the selection, or the whole script. It reads the script as Firebird does:
+`SET TERM` changes the terminator, and names may contain `$` (`RDB$RELATIONS`). Plain statements are laid out with
+upper-case keywords. PSQL modules (`EXECUTE BLOCK`, `CREATE PROCEDURE`, `FUNCTION`, `TRIGGER`, `PACKAGE`) are kept
+as you wrote them.
 
 ## Transactions
 

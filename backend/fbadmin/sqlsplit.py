@@ -241,8 +241,62 @@ def _scan_params(sql: str):
 
 
 def takes_params(sql: str) -> bool:
-    """PSQL modules use :var for local variables - they never take client parameters."""
-    return not _PSQL_HEAD.match(strip_comments(sql))
+    """PSQL modules use :var for local variables; only an EXECUTE BLOCK's input list takes client parameters."""
+    return not _PSQL_HEAD.match(strip_comments(sql)) or _block_inputs(sql) is not None
+
+
+_EXECUTE_BLOCK = re.compile(r"EXECUTE\s+BLOCK\b", re.IGNORECASE)
+
+
+def _skip_blank(sql: str, i: int) -> int:
+    """The position after whitespace and comments from ``i``."""
+    n = len(sql)
+    while i < n:
+        if sql[i].isspace():
+            i += 1
+        elif sql.startswith("--", i):
+            j = sql.find("\n", i)
+            i = n if j == -1 else j
+        elif sql.startswith("/*", i):
+            j = sql.find("*/", i + 2)
+            i = n if j == -1 else j + 2
+        else:
+            break
+    return i
+
+
+def _block_inputs(sql: str) -> tuple[int, int] | None:
+    """The span of an EXECUTE BLOCK's input parameter list, ``(X INT = :A, Y VARCHAR(10) = ?)``, or None.
+
+    Markers there are client parameters (issue #18); ``:var`` in the block's body is a local variable.
+    """
+    m = _EXECUTE_BLOCK.match(sql, _skip_blank(sql, 0))
+    if not m:
+        return None
+    start = _skip_blank(sql, m.end())
+    if start >= len(sql) or sql[start] != "(":
+        return None
+    depth, i, n = 0, start, len(sql)
+    while i < n:
+        ch = sql[i]
+        if ch in ("'", '"'):
+            j = i + 1
+            while j < n and (sql[j] != ch or (j + 1 < n and sql[j + 1] == ch)):
+                j += 2 if sql[j] == ch else 1
+            i = j + 1
+            continue
+        j = _skip_blank(sql, i)
+        if j != i and not ch.isspace():
+            i = j  # a comment
+            continue
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return start, i + 1
+        i += 1
+    return None
 
 
 def bind_params(sql: str, counter: list[int]) -> tuple[str, list[str]]:
@@ -253,8 +307,11 @@ def bind_params(sql: str, counter: list[int]) -> tuple[str, list[str]]:
     """
     if not takes_params(sql):
         return sql, []
+    span = _block_inputs(sql)
     out, names, last = [], [], 0
     for start, end, name in _scan_params(sql):
+        if span and not span[0] <= start < span[1]:
+            continue
         out.append(sql[last:start])
         out.append("?")
         if name is None:

@@ -11,7 +11,7 @@ import {
   autocompletion, closeBrackets, closeBracketsKeymap, completeFromList, completionKeymap, type Completion as CmCompletion, type CompletionContext, type CompletionResult,
 } from "@codemirror/autocomplete";
 import { lintGutter, setDiagnostics } from "@codemirror/lint";
-import { format as formatSqlText } from "sql-formatter";
+import { formatScript } from "./sqlFormat";
 import { searchKeymap, highlightSelectionMatches } from "@codemirror/search";
 import { tags } from "@lezer/highlight";
 import { showMinimap } from "@replit/codemirror-minimap";
@@ -108,14 +108,9 @@ export interface ExtraCompletions {
   packages?: Record<string, string[]>;
 }
 
-/** Format SQL with keywords upper-cased; keeps :named and ? parameters intact. */
+/** Format a script: see sqlFormat.ts (SET TERM, PSQL modules kept as written, names with $). */
 export function formatSql(text: string): string {
-  return formatSqlText(text, {
-    language: "sql",
-    keywordCase: "upper",
-    tabWidth: 2,
-    paramTypes: { named: [":"], positional: true },
-  });
+  return formatScript(text);
 }
 
 /** Format the selection (or the whole document) in place. Throws on parse errors. */
