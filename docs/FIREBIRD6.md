@@ -2,8 +2,10 @@
 
 Firebird 6 adds SQL schemas: every table, view, procedure, function, package, trigger, sequence,
 exception, domain and index belongs to a schema (`PUBLIC` by default, system objects to `SYSTEM`).
-fbadmin supports them as follows. Firebird 6 is still pre-release, so it is tested against the
-`firebirdsql/firebird:6-snapshot` image. That CI job is allowed to fail.
+fbadmin supports them as follows. Firebird 6.0 has no final release yet, so it is tested against the
+newest 6.0 build, the `firebirdsql/firebird:6-snapshot` image (6.0.0.2524 in November 2026). The
+Firebird 6 CI jobs are required, like those for Firebird 3, 4 and 5: the backend tests with both
+drivers, and the browser tests for schemas.
 
 ## Object Explorer
 
@@ -64,7 +66,8 @@ returns `supported: false`. `PUT /api/query/sessions/{id}/options` accepts `sear
 
 ## Known differences in the Firebird 6 snapshots
 
-These are engine behaviours fbadmin works around. They may change before the 6.0 release.
+These are engine behaviours fbadmin works around. They may change before the 6.0 release. All of
+them were checked again on build 6.0.0.2524, and all still apply.
 
 - Index lookups in system tables with a *parameter* (`WHERE RDB$RELATION_NAME = ?`) find nothing.
   On Firebird 6, fbadmin's catalog inlines those values as quoted literals.
@@ -79,13 +82,23 @@ These are engine behaviours fbadmin works around. They may change before the 6.0
   attachment. [Anonymised copies](ANONYMISED_COPIES.md) that mask a key column referenced by a
   foreign key fail on Firebird 6 snapshots for now; copies without masked key columns work.
 
-No new data types have shipped in the snapshots yet. The type list (`RDB$TYPES`) matches
+No new data types have shipped in the snapshots yet. The field types in `RDB$TYPES` match
 Firebird 5.
+
+## Not supported yet
+
+Build 6.0.0.2524 has these new objects. Their SQL runs in the Query Tool, but fbadmin has no tree
+nodes, dialogs or DDL extract for them yet (see the [roadmap](https://github.com/mariuz/fbadmin/blob/main/ROADMAP.md)):
+
+- tablespaces (`CREATE TABLESPACE`, `RDB$TABLESPACES`);
+- constants in packages (`RDB$CONSTANTS`);
+- local temporary tables (`CREATE LOCAL TEMPORARY TABLE`, `MON$LOCAL_TEMPORARY_TABLES`);
+- user-defined aggregate functions (`RDB$AGGREGATE_FLAG`).
 
 ## Running the tests against Firebird 6
 
 ```bash
 scripts/test-servers.sh                      # also starts fb6 (6-snapshot) on port 3056
 FBADMIN_TEST_PORT=3056 pytest -q backend/tests
-cd e2e && FB6_PORT=3056 npx playwright test  # schemas.spec.ts is skipped without Firebird 6
+cd e2e && FB6_PORT=3056 npx playwright test  # schemas.spec.ts is skipped without Firebird 6 (FB6_REQUIRED=1: it fails)
 ```

@@ -9,6 +9,8 @@ import { expand, FB, setEditor, treeRow } from "./fixtures";
 test.describe.configure({ mode: "serial" });
 
 const PORT = Number(process.env.FB6_PORT ?? 3056);
+/** FB6_REQUIRED=1 (CI): a missing or older server fails the test instead of skipping it. */
+const REQUIRED = process.env.FB6_REQUIRED === "1";
 const SERVER = "E2E Firebird 6";
 const DDL = `
 CREATE SCHEMA APP;
@@ -33,7 +35,9 @@ test.beforeAll(async ({ browser, request }) => {
   if (db.status() !== 201) {
     await request.delete(`/api/servers/${serverId}`);
     serverId = "";
-    test.skip(true, `no Firebird server on port ${PORT}: ${await db.text()}`);
+    const why = `no Firebird server on port ${PORT}: ${await db.text()}`;
+    expect(REQUIRED, why).toBe(false);
+    test.skip(true, why);
   }
   dbId = (await db.json()).id;
   dbLabel = "e2e6";
@@ -42,6 +46,7 @@ test.beforeAll(async ({ browser, request }) => {
     await request.post(`/api/servers/${serverId}/databases/${dbId}/drop`);
     await request.delete(`/api/servers/${serverId}`);
     serverId = "";
+    expect(REQUIRED, "the server is older than Firebird 6").toBe(false);
     test.skip(true, "the server is older than Firebird 6");
   }
   const r = await (await request.post(`/api/servers/${serverId}/databases/${dbId}/execute`, { data: { sql: DDL } })).json();

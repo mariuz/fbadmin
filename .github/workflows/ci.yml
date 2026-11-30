@@ -17,8 +17,7 @@ jobs:
           - { firebird: "3", next: "5" }
           - { firebird: "4", next: "5" }
           - { firebird: "5", next: "6-snapshot" }
-    # Firebird 6 is pre-release: report, but do not fail the build
-    continue-on-error: ${{ matrix.firebird == '6-snapshot' }}
+    # Firebird 6 is required like the others (the newest 6.0 build: only the 6-snapshot image exists so far)
     services:
       firebird:
         image: firebirdsql/firebird:${{ matrix.firebird }}
@@ -90,7 +89,6 @@ jobs:
         client: ["bundled"]
         include:
           - { firebird: "5", client: "system" }
-    continue-on-error: ${{ matrix.firebird == '6-snapshot' }}
     services:
       firebird:
         image: firebirdsql/firebird:${{ matrix.firebird }}
@@ -320,6 +318,12 @@ jobs:
           FIREBIRD_ROOT_PASSWORD: masterkey
         ports:
           - 3050:3050
+      firebird6:  # schemas.spec.ts (SQL schemas in the tree, the Query Tool and data tabs)
+        image: firebirdsql/firebird:6-snapshot
+        env:
+          FIREBIRD_ROOT_PASSWORD: masterkey
+        ports:
+          - 3056:3050
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -351,6 +355,8 @@ jobs:
           REPL_PRIMARY_PORT: "3062"
           REPL_REPLICA_PORT: "3063"
           FBADMIN_REPL_DIR: ${{ runner.temp }}/fbadmin-repl
+      - name: Wait for Firebird 6
+        run: for _ in $(seq 1 60); do (echo > /dev/tcp/127.0.0.1/3056) 2>/dev/null && break; sleep 1; done
       - name: Run the e2e tests
         working-directory: e2e
         run: FBADMIN_EMBEDDED_DIR="$RUNNER_TEMP/firebird-embedded" npx playwright test
@@ -358,6 +364,8 @@ jobs:
           FBADMIN_PYTHON: python
           FB_DB_DIR: /var/lib/firebird/data
           FB_EVENTS_PORT: "3060"
+          FB6_PORT: "3056"
+          FB6_REQUIRED: "1"  # schemas.spec.ts must run, not skip
           FB_REPL: "1"
           FB_REPL_PRIMARY_PORT: "3062"
           FB_REPL_REPLICA_PORT: "3063"
