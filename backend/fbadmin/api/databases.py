@@ -171,6 +171,7 @@ def execute(server_id: str, db_id: str, body: ExecuteIn):
     with get_state().manager.meta(server_id, db_id) as conn:
         res = run_script(conn, body.sql, autocommit=True, max_rows=settings.max_rows)
     schema_history.after_sql(server_id, db_id, body.sql)
+    get_state().manager.after_sql(server_id, db_id, body.sql)
     return res
 
 

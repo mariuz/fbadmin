@@ -1,7 +1,7 @@
 """Full database DDL extract, ordered by dependencies (like ``isql -x``).
 
 Order: collations, domains, legacy UDFs, sequences, exceptions, roles, tables (columns plus primary and
-unique keys; computed columns that use other objects start as placeholders), foreign keys, PSQL stubs
+unique keys; Firebird 6 tablespaces come right before them; computed columns that use other objects start as placeholders), foreign keys, PSQL stubs
 (procedures and functions with empty bodies, package headers), views in dependency order, the real
 PSQL bodies (ALTER PROCEDURE/FUNCTION, package bodies), deferred computed columns, check constraints,
 indices, triggers, grants and comments. Creating stubs first and the bodies later is the isql technique
@@ -58,6 +58,9 @@ def build_sections(snap: Snapshot, *, grants: bool = True, comments: bool = True
         s.add(o["ddl"])
     s = sec("Roles")
     for o in snap.roles.values():
+        s.add(o["ddl"])
+    s = sec("Tablespaces")
+    for o in snap.tablespaces.values():
         s.add(o["ddl"])
     s = sec("Tables")
     for t in snap.tables.values():

@@ -7,6 +7,7 @@ import {
   move, parseType, quote, useLookups, useSpec,
 } from "./common";
 import { N_, t } from "../../i18n";
+import { TablespaceField } from "./tablespace";
 
 export interface ColSpec {
   orig_name?: string | null; name: string; data_type?: string | null; domain?: string | null; default?: string | null;
@@ -17,15 +18,17 @@ export interface ColSpec {
 export interface ConSpec {
   orig_name?: string | null; name: string; auto_name?: boolean; type: string; columns: string[]; ref_table?: string | null;
   ref_columns?: string[]; on_update?: string | null; on_delete?: string | null; check?: string | null;
-  index_name?: string | null; index_desc?: boolean;
+  index_name?: string | null; index_desc?: boolean; tablespace?: string | null;
 }
 export interface IdxSpec {
   orig_name?: string | null; name: string; table?: string; unique?: boolean; descending?: boolean; columns: string[];
   expression?: string | null; condition?: string | null; active?: boolean; comment?: string | null;
   selectivity?: number | null; constraint_name?: string | null; recompute_selectivity?: boolean;
+  tablespace?: string | null; table_tablespace?: string | null;
 }
 export interface TableSpec {
   name: string; kind: string; external_file?: string | null; sql_security?: string | null; comment?: string | null;
+  tablespace?: string | null;
   columns: ColSpec[]; constraints: ConSpec[]; indices: IdxSpec[];
   triggers: Array<{ orig_name?: string; name: string; active: boolean; event?: string; position?: number }>;
 }
@@ -119,7 +122,8 @@ export function ColumnForm(props: { col: ColSpec; onChange: (c: ColSpec) => void
 }
 
 // --------------------------------------------------------------- constraint
-export function ConstraintForm(props: { con: ConSpec; onChange: (c: ConSpec) => void; columns: string[]; lk: Lookups | null; sid: string; dbid: string }) {
+export function ConstraintForm(props: { con: ConSpec; onChange: (c: ConSpec) => void; columns: string[]; lk: Lookups | null; sid: string; dbid: string;
+  tableTablespace?: string | null }) {
   const { con: c } = props;
   const set = (p: Partial<ConSpec>) => props.onChange({ ...c, ...p });
   const [ref, setRef] = useState<{ columns: string[]; unique_keys: Array<{ name: string; columns: string[] }> } | null>(null);
@@ -163,13 +167,17 @@ export function ConstraintForm(props: { con: ConSpec; onChange: (c: ConSpec) => 
           </div>
         </Field>
       )}
+      {c.type !== "CHECK" && (
+        <TablespaceField value={c.tablespace} inherited={props.tableTablespace} lk={props.lk} onChange={(v) => set({ tablespace: v })}
+          hint={t("Where the index of the key is stored.")} />
+      )}
     </div>
   );
 }
 
 // -------------------------------------------------------------------- index
 export function IndexForm(props: { idx: IdxSpec; onChange: (i: IdxSpec) => void; columns: string[]; engine: number;
-  existing?: boolean; tables?: string[] }) {
+  existing?: boolean; tables?: string[]; lk?: Lookups | null; tableTablespace?: string | null }) {
   const { idx: i } = props;
   const set = (p: Partial<IdxSpec>) => props.onChange({ ...i, ...p });
   const expr = i.expression !== null && i.expression !== undefined;
@@ -202,6 +210,8 @@ export function IndexForm(props: { idx: IdxSpec; onChange: (i: IdxSpec) => void;
           </div>
         </Field>
       )}
+      <TablespaceField value={i.tablespace} inherited={props.tableTablespace} lk={props.lk ?? null} onChange={(v) => set({ tablespace: v })}
+        hint={props.existing ? t("Changing it moves the index (ALTER INDEX … SET TABLESPACE).") : undefined} />
       <Field label={t("Comment")}><Area value={i.comment} rows={2} onChange={(v) => set({ comment: v })} /></Field>
     </div>
   );
@@ -255,6 +265,11 @@ export function TableDialog(props: { serverId: string; dbId: string; name?: stri
           <Field label={t("SQL security")} hint={t("Firebird 4+: privileges checked as the table owner (DEFINER) or the caller (INVOKER) for triggers.")}>
             <SecuritySelect value={tbl.sql_security} engine={engine} onChange={(v) => set({ sql_security: v })} />
           </Field>
+          {tbl.kind === "persistent" && (
+            <TablespaceField value={tbl.tablespace ?? null} lk={lk} onChange={(v) => set({ tablespace: v })}
+              hint={existing ? t("Changing it moves the table (ALTER TABLE … SET TABLESPACE): its data is copied. Its indices stay where they are.")
+                : t("Firebird 6: where the rows are stored. New keys and indices of the table go there too unless they name another.")} />
+          )}
           <Field label={t("Comment")}><Area value={tbl.comment} onChange={(v) => set({ comment: v })} /></Field>
         </div>
       ),
@@ -346,7 +361,7 @@ export function TableDialog(props: { serverId: string; dbId: string; name?: stri
           {selCon !== null && tbl.constraints[selCon] && (
             <fieldset className="detail">
               <legend>{t("Constraint {name}", { name: tbl.constraints[selCon].name })}</legend>
-              <ConstraintForm con={tbl.constraints[selCon]} columns={cols} lk={lk} sid={sid} dbid={dbid}
+              <ConstraintForm con={tbl.constraints[selCon]} columns={cols} lk={lk} sid={sid} dbid={dbid} tableTablespace={tbl.tablespace}
                 onChange={(c) => set({ constraints: tbl.constraints.map((x, j) => (j === selCon ? c : x)) })} />
             </fieldset>
           )}
@@ -380,7 +395,7 @@ export function TableDialog(props: { serverId: string; dbId: string; name?: stri
           {selIdx !== null && tbl.indices[selIdx] && (
             <fieldset className="detail">
               <legend>{t("Index {name}", { name: tbl.indices[selIdx].name })}</legend>
-              <IndexForm idx={tbl.indices[selIdx]} columns={cols} engine={engine}
+              <IndexForm idx={tbl.indices[selIdx]} columns={cols} engine={engine} lk={lk} tableTablespace={tbl.tablespace}
                 onChange={(x) => set({ indices: tbl.indices.map((y, j) => (j === selIdx ? x : y)) })} />
             </fieldset>
           )}
@@ -489,7 +504,7 @@ export function ConstraintDialog(props: { serverId: string; dbId: string; table:
   const con = tbl && idx !== null && idx >= 0 ? tbl.constraints[idx] : null;
   const tabs = !tbl || !con ? [] : [{
     id: "general", title: t("Constraint"), render: () => (
-      <ConstraintForm con={con} columns={tbl.columns.map((c) => c.name)} lk={lk} sid={sid} dbid={dbid}
+      <ConstraintForm con={con} columns={tbl.columns.map((c) => c.name)} lk={lk} sid={sid} dbid={dbid} tableTablespace={tbl.tablespace}
         onChange={(c) => setSpec({ ...tbl, constraints: tbl.constraints.map((x, j) => (j === idx ? c : x)) })} />
     ),
   }];
@@ -517,7 +532,8 @@ export function IndexDialog(props: { serverId: string; dbId: string; name?: stri
       <>
         {owned && <div className="warn-box">{t("This index enforces constraint {name}; only activation, statistics and the comment can be changed here. Edit the constraint in the table designer.", { name: original!.constraint_name! })}</div>}
         <IndexForm idx={spec} onChange={(x) => setSpec(owned ? { ...x, name: spec.name, columns: spec.columns, unique: spec.unique, descending: spec.descending, expression: spec.expression } : x)}
-          columns={columns} engine={lk?.engine_major ?? 5} existing={!!props.name} tables={lk?.tables} />
+          columns={columns} engine={lk?.engine_major ?? 5} existing={!!props.name} tables={lk?.tables} lk={lk}
+          tableTablespace={spec.table_tablespace ?? (spec.table ? lk?.table_tablespaces?.[spec.table] : null) ?? null} />
         {!!props.name && <div className="muted small" style={{ marginTop: 8 }}>{t("Firebird cannot alter an index definition: changing name, columns or options drops and re-creates it.")}</div>}
       </>
     ),

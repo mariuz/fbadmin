@@ -15,7 +15,11 @@ The script runs in a safe order:
 4. create or alter domains, sequences, exceptions, tables, columns, keys, new routines (stubs),
    package headers, views (dependency order), then every routine body via CREATE OR ALTER, package
    bodies, deferred computed columns, check constraints, indices, triggers
-5. drop removed routines, packages, exceptions, sequences, domains, collations and roles
+
+Firebird 6: tablespaces are created before the tables; a table, key or index that only moved to another
+tablespace is moved (ALTER ... SET TABLESPACE), not recreated; a function that changes between scalar
+and aggregate is dropped and created again, because the server cannot alter one into the other.
+5. drop removed routines, packages, exceptions, sequences, domains, collations, roles and tablespaces
 6. grant privileges and set comments (also re-applied to objects that were recreated)
 """
 
@@ -28,7 +32,7 @@ from ..metadata.types import quote_ident
 from .extract import Section, render
 from .model import Snapshot, column_fragment
 
-TYPE_ORDER = ["database", "collations", "roles", "domains", "sequences", "exceptions", "tables", "indices",
+TYPE_ORDER = ["database", "collations", "roles", "tablespaces", "domains", "sequences", "exceptions", "tables", "indices",
               "views", "functions", "procedures", "packages", "triggers", "grants"]
 
 _PSQL_DEP_TYPES = (2, 5, 15, 19)  # trigger, procedure, function, package body
@@ -52,11 +56,11 @@ def compare_objects(src: Snapshot, tgt: Snapshot) -> list[dict[str, Any]]:
 def _comment_object(key: str) -> str:
     """Name of the object a COMMENT ON target refers to (for COLUMN/PARAMETER the parent)."""
     rest = key[len("COMMENT ON "):]
-    for kw in ("PROCEDURE PARAMETER ", "FUNCTION PARAMETER ", "COLUMN "):
+    for kw in ("PROCEDURE PARAMETER ", "FUNCTION PARAMETER ", "COLUMN ", "CONSTANT "):
         if rest.startswith(kw):
             return _unquote(_split_dotted(rest[len(kw):])[0])
     for kw in ("EXTERNAL FUNCTION ", "COLLATION ", "DOMAIN ", "SEQUENCE ", "EXCEPTION ", "ROLE ", "PACKAGE ",
-               "TRIGGER ", "INDEX ", "TABLE ", "VIEW ", "PROCEDURE ", "FUNCTION "):
+               "TABLESPACE ", "TRIGGER ", "INDEX ", "TABLE ", "VIEW ", "PROCEDURE ", "FUNCTION "):
         if rest.startswith(kw):
             return _unquote(rest[len(kw):])
     return ""
@@ -145,6 +149,12 @@ class Migration:
         p_new = set(S.procedures) - set(T.procedures)
         f_new = set(S.functions) - set(T.functions)
         p_changed, f_changed = changed("procedures"), changed("functions")
+        # scalar <-> aggregate (Firebird 6): no ALTER between the two, so drop it and create it again
+        f_kind = {n for n in f_changed if S.functions[n]["aggregate"] != T.functions[n]["aggregate"]}
+        f_changed -= f_kind
+        f_new |= f_kind
+        for n in sorted(f_kind):
+            self.warnings.append(f"Function {n} changes between scalar and aggregate and is recreated")
         pk_drop = set(T.packages) - set(S.packages)
         pk_new = set(S.packages) - set(T.packages)
         pk_header = {n for n in set(S.packages) & set(T.packages) if S.packages[n]["header"] != T.packages[n]["header"]}
@@ -154,7 +164,7 @@ class Migration:
         tr_changed = {n for n in set(S.triggers) & set(T.triggers) if S.triggers[n]["ddl"] != T.triggers[n]["ddl"]}
         tr_moved = {n for n in tr_changed if S.triggers[n]["relation"] != T.triggers[n]["relation"]}
 
-        touched = (tables_drop | col_touched | p_drop | f_drop | p_changed | f_changed | pk_drop | pk_header
+        touched = (tables_drop | col_touched | p_drop | f_drop | p_changed | f_changed | f_kind | pk_drop | pk_header
                    | (set(T.exceptions) - set(S.exceptions)) | (set(T.sequences) - set(S.sequences))
                    | (set(T.domains) - set(S.domains)) | (set(T.udfs) - set(S.udfs)))
 
@@ -163,6 +173,7 @@ class Migration:
         v_changed = {n for n in set(S.views) & set(T.views) if S.views[n]["ddl"] != T.views[n]["ddl"]}
         recreate = v_drop_only | {n for n in v_changed if S.views[n]["columns"] != T.views[n]["columns"]}
         recreate |= {d["dep"] for d in T.deps if d["dtype"] == 1 and d["name"] in touched and d["dep"] in T.views}
+        recreate |= {v for v, fn in T.view_function_deps if fn in f_kind and v in T.views}
         grow = True
         while grow:
             more = {d["dep"] for d in T.deps if d["dtype"] == 1 and d["name"] in recreate and d["dep"] in T.views}
@@ -202,17 +213,31 @@ class Migration:
         sec = self.sec("Replace bodies of affected procedures and functions with stubs")
         for k, n in routine_stub:
             sec.add(getattr(T, k)[n]["stub_alter"], True)
-
         # ---- 3. drops
         sec = self.sec("Drop views")
         for n in reversed(T.view_order):
             if n in recreate:
                 sec.add(f"DROP VIEW {q(n)}")
+        sec = self.sec("Drop functions that change between scalar and aggregate")
+        for n in sorted(f_kind):
+            sec.add(f"DROP FUNCTION {q(n)}")
+        self.recreated |= f_kind
 
         fk_drop: list[tuple[str, dict]] = []
         fk_add: list[tuple[str, dict]] = []
         pkuk_drop, pkuk_add, chk_drop, chk_add = [], [], [], []
         key_dropped: set[tuple[str, tuple]] = set()  # (table, key columns) of dropped primary/unique keys
+        moves: list[str] = []  # Firebird 6: tables, keys and indices that only change their tablespace
+
+        def move_index(index: str | None, tablespace: str | None) -> None:
+            if index:
+                moves.append(f"ALTER INDEX {q(index)} SET TABLESPACE TO {q(tablespace) if tablespace else 'PRIMARY'}")
+
+        for n in col_plans:
+            if S.tables[n]["tablespace"] != T.tables[n]["tablespace"]:
+                ts = S.tables[n]["tablespace"]
+                moves.append(f"ALTER TABLE {q(n)} SET TABLESPACE TO {q(ts) if ts else 'PRIMARY'}")
+                self.warnings.append(f"Table {n} moves to tablespace {ts or 'PRIMARY'}: its data is copied")
         for n in col_plans:
             st, tt = S.tables[n], T.tables[n]
             for kind, dl, al in (("pkuk", pkuk_drop, pkuk_add), ("checks", chk_drop, chk_add)):
@@ -220,22 +245,26 @@ class Migration:
                 tk = {c["key"]: c for c in tt[kind]}
                 rb = n in col_rebuild  # a column is rebuilt: recreate every key and check of the table
                 for k, c in tk.items():
-                    if rb or k not in sk or sk[k]["ddl"] != c["ddl"]:
+                    if rb or k not in sk or sk[k]["base"] != c["base"]:
                         dl.append((n, c))
                         if kind == "pkuk":
                             key_dropped.add((n, tuple(c["columns"])))
+                    elif sk[k]["tablespace"] != c["tablespace"]:
+                        move_index(c["index"], sk[k]["tablespace"])
                 for k, c in sk.items():
-                    if rb or k not in tk or tk[k]["ddl"] != c["ddl"]:
+                    if rb or k not in tk or tk[k]["base"] != c["base"]:
                         al.append((n, c))
         for n in sorted(set(T.tables) - tables_drop):
             sfk = {c["key"]: c for c in S.tables[n]["fks"]}
             for c in T.tables[n]["fks"]:
                 s_c = sfk.get(c["key"])
-                if (s_c is None or s_c["ddl"] != c["ddl"] or c["ref_table"] in tables_drop
+                if (s_c is None or s_c["base"] != c["base"] or c["ref_table"] in tables_drop
                         or (c["ref_table"], tuple(c["ref_columns"] or ())) in key_dropped or n in col_rebuild):
                     fk_drop.append((n, c))
                     if s_c is not None:
                         fk_add.append((n, s_c))
+                elif s_c["tablespace"] != c["tablespace"]:
+                    move_index(c["index"], s_c["tablespace"])
             tfk = {c["key"] for c in T.tables[n]["fks"]}
             fk_add += [(n, c) for c in S.tables[n]["fks"] if c["key"] not in tfk]
         for n in sorted(tables_new):
@@ -253,13 +282,16 @@ class Migration:
                 if s_i:
                     idx_create.append(n)
                 continue
-            if (s_i is None or s_i["create"] != i["create"] or s_i["table"] != i["table"]
+            if (s_i is None or s_i["base"] != i["base"] or s_i["table"] != i["table"]
                     or i["table"] in col_rebuild):
                 idx_drop.append(n)
                 if s_i:
                     idx_create.append(n)
-            elif s_i["inactive"] != i["inactive"]:
+                continue
+            if s_i["inactive"] != i["inactive"]:
                 idx_toggle.append(n)
+            if s_i["tablespace"] != i["tablespace"]:
+                move_index(n, s_i["tablespace"])
         idx_create += [n for n in S.indices if n not in T.indices]
         sec = self.sec("Drop indices")
         for n in sorted(idx_drop):
@@ -287,6 +319,14 @@ class Migration:
         sec = self.sec("Roles")
         for n in sorted(set(S.roles) - set(T.roles)):
             sec.add(S.roles[n]["ddl"])
+        sec = self.sec("Tablespaces")
+        for n in sorted(S.tablespaces):
+            if n not in T.tablespaces:
+                sec.add(S.tablespaces[n]["ddl"])
+                self.warnings.append(f"Tablespace {n} is created with the file of the source database: "
+                                     f"{S.tablespaces[n]['file']}")
+            elif S.tablespaces[n]["file"] != T.tablespaces[n]["file"]:
+                self.warnings.append(f"Tablespace {n}: the file differs (not changed)")
         sec = self.sec("Domains")
         for n in sorted(S.domains):
             if n not in T.domains:
@@ -325,6 +365,9 @@ class Migration:
             for stmt in plan["alter"]:
                 sec.add(stmt)
             deferred += plan["deferred"]
+        sec = self.sec("Move to another tablespace")
+        for stmt in moves:
+            sec.add(stmt)
         sec = self.sec("Primary and unique keys")
         for n, c in pkuk_add:
             sec.add(f"ALTER TABLE {q(n)} ADD {c['ddl']}")
@@ -396,7 +439,8 @@ class Migration:
         for n in sorted(pk_drop):
             sec.add(f"DROP PACKAGE {q(n)}")
         for kind, kw in (("udfs", "EXTERNAL FUNCTION"), ("exceptions", "EXCEPTION"), ("sequences", "SEQUENCE"),
-                         ("domains", "DOMAIN"), ("collations", "COLLATION"), ("roles", "ROLE")):
+                         ("domains", "DOMAIN"), ("collations", "COLLATION"), ("roles", "ROLE"),
+                         ("tablespaces", "TABLESPACE")):
             for n in sorted(set(getattr(T, kind)) - set(getattr(S, kind))):
                 sec.add(f"DROP {kw} {q(n)}")
 

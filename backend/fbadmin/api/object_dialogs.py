@@ -86,6 +86,13 @@ def drop_preview(server_id: str, db_id: str, otype: str, name: str, column: str 
             out["indices"] = [i["name"] for i in cat.indices(relation=name)
                               if column in i["columns"] and not i["constraint_name"]]
             return to_json(out)
+        if otype == "tablespaces":  # Firebird 6: what is stored in it must be moved out first
+            used = cat.tablespace_contents(name)
+            out["dependents"] = [
+                {"name": o["name"], "type": kind, "depth": 1, "via": "stored in the tablespace",
+                 "detail": o.get("relation")}
+                for kind in ("tables", "indices") for o in used[kind]]
+            return to_json(out)
         out["dependents"] = cat.dependents_tree(name)
         if otype == "tables":
             out["foreign_keys"] = cat.referencing_foreign_keys(name)

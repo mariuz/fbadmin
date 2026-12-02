@@ -14,6 +14,7 @@ from collections import defaultdict
 from typing import Any
 
 from ..metadata.catalog import Catalog, _routine_body
+from ..metadata.fb6_objects import tablespace_clause
 from ..metadata.types import quote_ident, sql_string
 
 PSQL_KINDS = ("procedures", "functions", "triggers", "packages")
@@ -110,12 +111,19 @@ class Snapshot:
         db = cat.one("SELECT RDB$DESCRIPTION AS d FROM RDB$DATABASE") or {}
         self.description: str | None = db.get("d")
         self.deps = self._load_dependencies()
+        # a view depends on the functions its columns call through the columns' fields, not by its own name
+        self.view_function_deps = {(r["rel"], r["name"]) for r in self.rows(
+            "SELECT DISTINCT TRIM(rf.RDB$RELATION_NAME) AS rel, TRIM(d.RDB$DEPENDED_ON_NAME) AS name "
+            "FROM RDB$RELATION_FIELDS rf JOIN RDB$DEPENDENCIES d ON d.RDB$DEPENDENT_NAME = rf.RDB$FIELD_SOURCE "
+            "AND d.RDB$DEPENDENT_TYPE = 3 WHERE d.RDB$DEPENDED_ON_TYPE = 15"
+        )}
         self.collations = self._load_collations()
         self.domains = self._load_domains()
         self.sequences = self._load_sequences()
         self.exceptions = self._load_exceptions()
         self.roles = {r["name"]: {"ddl": f"CREATE ROLE {quote_ident(r['name'])}", "description": r["description"]}
                       for r in cat.list_objects("roles")} if include_global else {}
+        self.tablespaces = self._load_tablespaces() if include_global else {}
         self.udfs: dict[str, dict] = {}
         self.procedures = self._load_procedures()
         self.functions = self._load_functions()
@@ -179,6 +187,15 @@ class Snapshot:
             }
         return out
 
+    def _load_tablespaces(self) -> dict[str, dict]:
+        """Firebird 6 tablespaces (database-wide, like roles); empty on older servers."""
+        out = {}
+        for t in self.cat.list_objects("tablespaces"):
+            file = (t["file_name"] or "").strip()
+            out[t["name"]] = {"ddl": f"CREATE TABLESPACE {quote_ident(t['name'])} FILE {sql_string(file)}",
+                              "file": file, "description": t["description"]}
+        return out
+
     def _load_procedures(self) -> dict[str, dict]:
         out = {}
         for r in self.rows(
@@ -213,7 +230,7 @@ class Snapshot:
             "SELECT TRIM(RDB$FUNCTION_NAME) AS name, RDB$FUNCTION_SOURCE AS source, RDB$LEGACY_FLAG AS legacy, "
             "RDB$DETERMINISTIC_FLAG AS is_deterministic, RDB$RETURN_ARGUMENT AS ret, "
             "TRIM(RDB$MODULE_NAME) AS module, TRIM(RDB$ENTRYPOINT) AS entrypoint, TRIM(RDB$ENGINE_NAME) AS engine, "
-            "RDB$DESCRIPTION AS description FROM RDB$FUNCTIONS "
+            "RDB$DESCRIPTION AS description" + self.cat.aggregate_col() + " FROM RDB$FUNCTIONS "
             "WHERE COALESCE(RDB$SYSTEM_FLAG, 0) = 0 AND RDB$PACKAGE_NAME IS NULL ORDER BY 1"
         ):
             name = r["name"]
@@ -221,19 +238,25 @@ class Snapshot:
             if r["legacy"]:
                 self.udfs[name] = {"ddl": self.cat._function_ddl(name, args, r), "description": r["description"]}
                 continue
-            header = self.cat._function_ddl(name, args, None, "CREATE FUNCTION")
+            # Firebird 6 aggregate functions: their own keyword and body sections, and no plain ALTER FUNCTION
+            aggregate = bool(r.get("is_aggregate"))
+            fn = "AGGREGATE FUNCTION" if aggregate else "FUNCTION"
+            alter = "CREATE OR ALTER AGGREGATE FUNCTION" if aggregate else "ALTER FUNCTION"
+            header = self.cat._function_ddl(name, args, None, f"CREATE {fn}")
             external = bool(r["engine"])
-            stub_body = "AS\nBEGIN\n  RETURN NULL;\nEND"
-            full = self.cat._function_ddl(name, args, r, "CREATE FUNCTION")
+            stub_body = ("AS\nBEGIN\n  ON ACCUMULATE DO BEGIN END\n  ON GROUP DO BEGIN RETURN NULL; END\nEND"
+                         if aggregate else "AS\nBEGIN\n  RETURN NULL;\nEND")
+            full = self.cat._function_ddl(name, args, r, f"CREATE {fn}")
             out[name] = {
                 "kind": "functions",
+                "aggregate": aggregate,
                 "header": header,
                 "create": full,
                 "stub": full if external else header + "\n" + stub_body,
-                "alter": self.cat._function_ddl(name, args, r, "ALTER FUNCTION"),
-                "create_or_alter": self.cat._function_ddl(name, args, r, "CREATE OR ALTER FUNCTION"),
+                "alter": self.cat._function_ddl(name, args, r, alter),
+                "create_or_alter": self.cat._function_ddl(name, args, r, f"CREATE OR ALTER {fn}"),
                 "stub_alter": None if external else
-                self.cat._function_ddl(name, args, None, "ALTER FUNCTION") + "\n" + stub_body,
+                self.cat._function_ddl(name, args, None, alter) + "\n" + stub_body,
                 "external": external,
                 "description": r["description"],
                 "params": [a for a in args if a["name"]],
@@ -253,6 +276,9 @@ class Snapshot:
                 "header_cor": f"CREATE OR ALTER PACKAGE {qn}\nAS\n{(r['header'] or '').strip()}",
                 "body": f"CREATE PACKAGE BODY {qn}\nAS\n{r['body'].strip()}" if r["body"] else None,
                 "description": r["description"],
+                # Firebird 6: the constants are declared in the sources; only their comments are separate
+                "constant_comments": {c["name"]: c["description"] for c in self.cat.package_constants(r["name"])
+                                      if c["description"]},
             }
         return out
 
@@ -270,10 +296,11 @@ class Snapshot:
         indices: dict[str, dict] = {}
         for t in self.rows(
             "SELECT TRIM(RDB$RELATION_NAME) AS name, RDB$RELATION_TYPE AS relation_type, "
-            "RDB$EXTERNAL_FILE AS external_file, RDB$DESCRIPTION AS description FROM RDB$RELATIONS "
-            "WHERE RDB$VIEW_BLR IS NULL AND COALESCE(RDB$SYSTEM_FLAG, 0) = 0 ORDER BY 1"
+            "RDB$EXTERNAL_FILE AS external_file, RDB$DESCRIPTION AS description" + cat.tablespace_col()
+            + " FROM RDB$RELATIONS WHERE RDB$VIEW_BLR IS NULL AND COALESCE(RDB$SYSTEM_FLAG, 0) = 0 ORDER BY 1"
         ):
             name = t["name"]
+            t["tablespace"] = cat.user_tablespace(t.get("tablespace"))
             qn = quote_ident(name)
             cols = cat.columns(name)
             cons = cat.constraints(name)
@@ -281,9 +308,12 @@ class Snapshot:
 
             def con_item(c):
                 ddl = cat._constraint_ddl(c)
+                # "base": without the tablespace of its index, which is moved, not a reason to recreate the key
+                base = cat._constraint_ddl({**c, "tablespace": None, "table_tablespace": None})
                 auto = c["name"].startswith("INTEG_") or c["name"].startswith("RDB$")
-                return {"name": c["name"], "type": c["type"], "auto": auto, "ddl": ddl,
-                        "key": ddl if auto else c["name"], "columns": c["columns"],
+                return {"name": c["name"], "type": c["type"], "auto": auto, "ddl": ddl, "base": base,
+                        "tablespace": c.get("tablespace"), "index": c.get("index"),
+                        "key": base if auto else c["name"], "columns": c["columns"],
                         "ref_table": c.get("ref_table"), "ref_columns": c.get("ref_columns")}
 
             items = [con_item(c) for c in cons]
@@ -307,12 +337,13 @@ class Snapshot:
                     s += " ON COMMIT PRESERVE ROWS"
                 elif _rtype == 5:
                     s += " ON COMMIT DELETE ROWS"
-                return s
+                return s + tablespace_clause(_t["tablespace"])
 
             tables[name] = {
                 "name": name,
                 "relation_type": rtype,
                 "external_file": t["external_file"],
+                "tablespace": t["tablespace"],
                 "description": t["description"],
                 "columns": [{**c, "fragment": column_fragment(c)} for c in cols],
                 "create": create(False),
@@ -333,6 +364,8 @@ class Snapshot:
                 stmts = [s.strip() for s in text.split(";") if s.strip()]
                 indices[i["name"]] = {
                     "table": name, "create": stmts[0], "inactive": i["inactive"],
+                    "tablespace": i.get("tablespace"),
+                    "base": cat._index_ddl({**i, "tablespace": None, "table_tablespace": None, "inactive": False}).rstrip(";"),
                     "ddl": stmts, "description": i["description"],
                     "active_ddl": cat._index_ddl({**i, "inactive": False}).rstrip(";"),
                 }
@@ -429,7 +462,8 @@ class Snapshot:
         add("COMMENT ON DATABASE", self.description)
         for kind, kw in (("collations", "COLLATION"), ("domains", "DOMAIN"), ("sequences", "SEQUENCE"),
                          ("exceptions", "EXCEPTION"), ("roles", "ROLE"), ("packages", "PACKAGE"),
-                         ("triggers", "TRIGGER"), ("indices", "INDEX"), ("udfs", "EXTERNAL FUNCTION")):
+                         ("triggers", "TRIGGER"), ("indices", "INDEX"), ("udfs", "EXTERNAL FUNCTION"),
+                         ("tablespaces", "TABLESPACE")):
             for name, o in getattr(self, kind).items():
                 add(f"COMMENT ON {kw} {quote_ident(name)}", o.get("description"))
         for name, t in self.tables.items():
@@ -446,6 +480,9 @@ class Snapshot:
                 for prm in p["params"]:
                     add(f"COMMENT ON {kw} PARAMETER {quote_ident(name)}.{quote_ident(prm['name'])}",
                         prm.get("description"))
+        for name, p in self.packages.items():
+            for const, text in p["constant_comments"].items():
+                add(f"COMMENT ON CONSTANT {quote_ident(name)}.{quote_ident(const)}", text)
         return out
 
     # -------------------------------------------------------- object view
@@ -470,6 +507,8 @@ class Snapshot:
             out[("exceptions", n)] = text([o["ddl"], *self.comments_for([f"COMMENT ON EXCEPTION {q(n)}"])])
         for n, o in self.roles.items():
             out[("roles", n)] = text([o["ddl"], *self.comments_for([f"COMMENT ON ROLE {q(n)}"])])
+        for n, o in self.tablespaces.items():
+            out[("tablespaces", n)] = text([o["ddl"], *self.comments_for([f"COMMENT ON TABLESPACE {q(n)}"])])
         for n, o in self.udfs.items():
             out[("functions", n)] = text([o["ddl"], *self.comments_for([f"COMMENT ON EXTERNAL FUNCTION {q(n)}"])])
         for n, t in self.tables.items():
@@ -487,7 +526,8 @@ class Snapshot:
                 out[(kind, n)] = text([p["create"], *self.comments_for([f"COMMENT ON {kw} {q(n)}",
                                                                         f"COMMENT ON {kw} PARAMETER {q(n)}"])])
         for n, p in self.packages.items():
-            out[("packages", n)] = text([p["header"], p["body"], *self.comments_for([f"COMMENT ON PACKAGE {q(n)}"])])
+            out[("packages", n)] = text([p["header"], p["body"], *self.comments_for(
+                [f"COMMENT ON PACKAGE {q(n)}", f"COMMENT ON CONSTANT {q(n)}"])])
         for n, t in self.triggers.items():
             out[("triggers", n)] = text([t["ddl"], *self.comments_for([f"COMMENT ON TRIGGER {q(n)}"])])
         grants = defaultdict(list)

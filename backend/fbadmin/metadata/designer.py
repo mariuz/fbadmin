@@ -28,7 +28,8 @@ def _rel_row(cat: Catalog, name: str) -> dict | None:
     return cat.one(
         "SELECT TRIM(RDB$RELATION_NAME) AS name, RDB$RELATION_TYPE AS relation_type, "
         "RDB$EXTERNAL_FILE AS external_file, RDB$DESCRIPTION AS description, RDB$VIEW_SOURCE AS view_source"
-        + cat.sql_security_col("RDB$RELATIONS") + " FROM RDB$RELATIONS WHERE RDB$RELATION_NAME = ?",
+        + cat.sql_security_col("RDB$RELATIONS") + cat.tablespace_col()
+        + " FROM RDB$RELATIONS WHERE RDB$RELATION_NAME = ?",
         (name,),
     )
 
@@ -68,6 +69,7 @@ def table_spec(cat: Catalog, name: str) -> dict[str, Any]:
         "kind": {4: "gtt_preserve", 5: "gtt_delete"}.get(rtype, "persistent"),
         "external_file": (r["external_file"] or "").strip() or None,
         "sql_security": _sec(r["sql_security"]),
+        "tablespace": cat.user_tablespace(r.get("tablespace")),
         "comment": r["description"],
         "columns": [column_spec(c) for c in cols],
         "constraints": [
@@ -85,6 +87,9 @@ def table_spec(cat: Catalog, name: str) -> dict[str, Any]:
                 "index_name": c["index"] if c.get("index") and c["index"] != c["name"]
                 and not c["index"].startswith("RDB$") else None,
                 "index_desc": c["descending"],
+                "tablespace": c.get("tablespace"),
+                "table_tablespace": c.get("table_tablespace"),
+                "index": c.get("index"),  # the real index (moved when only the tablespace changes)
             }
             for c in cons
         ],
@@ -110,6 +115,8 @@ def index_spec_row(i: dict) -> dict[str, Any]:
         "active": not i["inactive"],
         "selectivity": i["selectivity"],
         "constraint_name": i["constraint_name"],
+        "tablespace": i.get("tablespace"),
+        "table_tablespace": i.get("table_tablespace"),
         "comment": i["description"],
     }
 
@@ -171,7 +178,7 @@ def function_spec(cat: Catalog, name: str) -> dict[str, Any]:
     r = cat.one(
         "SELECT RDB$FUNCTION_SOURCE AS source, TRIM(RDB$ENGINE_NAME) AS engine, TRIM(RDB$ENTRYPOINT) AS entrypoint, "
         "RDB$DETERMINISTIC_FLAG AS det, RDB$RETURN_ARGUMENT AS ret, RDB$LEGACY_FLAG AS legacy, "
-        "RDB$DESCRIPTION AS description" + cat.sql_security_col("RDB$FUNCTIONS") +
+        "RDB$DESCRIPTION AS description" + cat.sql_security_col("RDB$FUNCTIONS") + cat.aggregate_col() +
         " FROM RDB$FUNCTIONS WHERE RDB$FUNCTION_NAME = ? AND RDB$PACKAGE_NAME IS NULL",
         (name,),
     )
@@ -188,6 +195,7 @@ def function_spec(cat: Catalog, name: str) -> dict[str, Any]:
                    for a in args if a["position"] != ret_pos],
         "returns": next((a["data_type"] for a in args if a["position"] == ret_pos), ""),
         "deterministic": bool(r["det"]),
+        "aggregate": bool(r.get("is_aggregate")),
         "body": None if r["engine"] else (r["source"] or "").strip(),
         "external": {"name": r["entrypoint"], "engine": r["engine"], "body": (r["source"] or "").strip() or None}
         if r["engine"] else None,
@@ -315,7 +323,18 @@ def comments_spec(cat: Catalog, otype: str, name: str) -> dict[str, Any]:
     elif otype in ("procedures", "functions"):
         items = [{"name": p["name"], "kind": "parameter", "comment": p["description"]}
                  for p in obj.get("parameters") or [] if p.get("name")]
+    elif otype == "packages":  # Firebird 6
+        items = [{"name": c["name"], "kind": "constant", "comment": c["description"]}
+                 for c in obj.get("constants") or []]
     return {"otype": otype, "name": name, "comment": comment, "items": items}
+
+
+def tablespace_spec(cat: Catalog, name: str) -> dict[str, Any]:
+    o = cat._get_tablespaces(name)
+    if not o:
+        raise LookupError(f"Tablespace {name!r} not found")
+    return {"name": name, "file": o["file_name"], "comment": o["properties"]["Comment"],
+            "tables": len(o["stored_tables"]), "indices": len(o["stored_indices"])}
 
 
 def _qi(name: str) -> str:
@@ -328,6 +347,7 @@ SPECS = {
     "tables": table_spec, "views": view_spec, "indices": index_spec, "procedures": procedure_spec,
     "functions": function_spec, "triggers": trigger_spec, "packages": package_spec, "sequences": sequence_spec,
     "domains": domain_spec, "exceptions": exception_spec, "roles": role_spec, "collations": collation_spec,
+    "tablespaces": tablespace_spec,
 }
 
 
@@ -361,6 +381,10 @@ def lookups(cat: Catalog) -> dict[str, Any]:
                          "WITH 'RDB$' AND COALESCE(RDB$SYSTEM_FLAG, 0) = 0 ORDER BY 1"),
         "charsets": charsets,
         "collations": collations,
+        # Firebird 6: user tablespaces (empty on older servers, where the dialogs hide the field)
+        "tablespaces": [t["name"] for t in cat.list_objects("tablespaces")],
+        # tables stored in one: a new index or key is created there unless it names another
+        "table_tablespaces": cat.table_tablespaces(),
         "system_privileges": SYSTEM_PRIVILEGES[:26] + (SYSTEM_PRIVILEGES[26:] if cat.engine_major >= 5 else []),
     }
 

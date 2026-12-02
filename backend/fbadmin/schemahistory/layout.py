@@ -38,6 +38,7 @@ KINDS: dict[str, tuple[str, str]] = {
     "sequences": ("sequences", "sequence"),
     "exceptions": ("exceptions", "exception"),
     "roles": ("roles", "role"),
+    "tablespaces": ("tablespaces", "tablespace"),  # Firebird 6
     "functions": ("functions", "function"),
     "tables": ("tables", "table"),
     "indices": ("indices", "index"),
@@ -92,6 +93,7 @@ def snapshot_data(snap: Snapshot) -> dict[str, Any]:
     d["sequences"] = {n: {**o, "value_ddl": None} for n, o in d["sequences"].items()}
     d["views"] = {n: {**v, "view_deps": sorted(v["view_deps"])} for n, v in d["views"].items()}
     d["deps"] = sorted(d["deps"], key=lambda r: json.dumps(r, sort_keys=True, default=str))
+    d["view_function_deps"] = sorted(list(x) for x in d.get("view_function_deps") or ())
     return json.loads(json.dumps(d, sort_keys=True, default=str))
 
 
@@ -102,11 +104,26 @@ def snapshot_from_data(data: dict[str, Any]) -> Snapshot:
         setattr(snap, k, v)
     snap.cat = None
     snap.views = {n: {**v, "view_deps": set(v.get("view_deps") or ())} for n, v in data.get("views", {}).items()}
+    # snapshots stored before the Firebird 6 objects were known lack these fields
+    snap.tablespaces = data.get("tablespaces") or {}
+    snap.view_function_deps = {tuple(x) for x in data.get("view_function_deps") or ()}
+    snap.functions = {n: {"aggregate": False, **f} for n, f in data.get("functions", {}).items()}
+    snap.packages = {n: {"constant_comments": {}, **p} for n, p in data.get("packages", {}).items()}
+    snap.indices = {n: {"tablespace": None, "base": i.get("active_ddl"), **i}
+                    for n, i in data.get("indices", {}).items()}
+
+    def key(c: dict) -> dict:
+        return {"tablespace": None, "index": None, "base": c.get("ddl"), **c}
+
+    snap.tables = {n: {"tablespace": None, **t, **{k: [key(c) for c in t.get(k) or []]
+                                                   for k in ("pkuk", "fks", "checks")}}
+                   for n, t in data.get("tables", {}).items()}
     return snap
 
 
 def empty_snapshot(charset: str = "NONE", engine_major: int = 0) -> Snapshot:
     data: dict[str, Any] = {k: {} for k in ("collations", "domains", "sequences", "exceptions", "roles", "udfs",
+                                            "tablespaces",
                                             "procedures", "functions", "packages", "tables", "indices", "views",
                                             "triggers", "comments")}
     data.update(include_global=True, engine_major=engine_major, charset=charset, description=None, deps=[],

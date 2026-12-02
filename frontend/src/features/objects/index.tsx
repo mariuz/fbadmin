@@ -15,11 +15,15 @@ import { CollationDialog, DomainDialog, ExceptionDialog, RoleDialog, SequenceDia
 import { FunctionDialog, PackageDialog, ProcedureDialog, PsqlEditor, TriggerDialog, openPsqlEditor } from "./routines";
 import { CommentsDialog, DropDialog, RenameDialog } from "./manage";
 import { PrivilegesPanel, privilegesApplies } from "./privileges";
-import { IconCharset, IconCollation, IconFilterBlob, IconShadow } from "./icons";
+import { IconCharset, IconCollation, IconFilterBlob, IconShadow, IconTablespace, IconTempTable } from "./icons";
+import { TablespaceDialog } from "./tablespace";
 import { N_, t } from "../../i18n";
 import "./objects.css";
 
-Object.assign(TYPE_ICONS, { collations: IconCollation, charsets: IconCharset, shadows: IconShadow, blob_filters: IconFilterBlob });
+Object.assign(TYPE_ICONS, {
+  collations: IconCollation, charsets: IconCharset, shadows: IconShadow, blob_filters: IconFilterBlob,
+  tablespaces: IconTablespace, local_temporary_tables: IconTempTable,
+});
 
 type DialogFn = (sid: string, dbid: string, name?: string) => ReactNode;
 const DIALOGS: Record<string, DialogFn> = {
@@ -35,10 +39,11 @@ const DIALOGS: Record<string, DialogFn> = {
   indices: (s, d, n) => <IndexDialog serverId={s} dbId={d} name={n} />,
   roles: (s, d, n) => <RoleDialog serverId={s} dbId={d} name={n} />,
   collations: (s, d, n) => <CollationDialog serverId={s} dbId={d} name={n} />,
+  tablespaces: (s, d, n) => <TablespaceDialog serverId={s} dbId={d} name={n} />,
 };
 const PSQL = new Set(["procedures", "functions", "triggers", "packages"]);
-const NO_COMMENT = new Set(["shadows", "system_tables"]);
-const NO_RENAME = new Set(["charsets", "shadows", "blob_filters", "system_tables", "users"]);
+const NO_COMMENT = new Set(["shadows", "system_tables", "local_temporary_tables"]);
+const NO_RENAME = new Set(["charsets", "shadows", "blob_filters", "system_tables", "users", "tablespaces", "local_temporary_tables"]);
 
 function objectItems(app: AppApi, sel: Selection): MenuItem[] {
   const sid = sel.serverId, dbid = sel.dbId!, otype = sel.otype!, name = sel.name!;

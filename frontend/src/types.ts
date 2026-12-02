@@ -154,6 +154,9 @@ export const OBJECT_TYPES: Array<{ type: string; label: string; singular: string
   { type: "system_tables", label: N_("System Tables"), singular: N_("System Table") },
   { type: "collations", label: N_("Collations"), singular: N_("Collation") },
   { type: "charsets", label: N_("Character Sets"), singular: N_("Character Set") },
+  // Firebird 6 (the folders are hidden on older servers)
+  { type: "tablespaces", label: N_("Tablespaces"), singular: N_("Tablespace") },
+  { type: "local_temporary_tables", label: N_("Local Temporary Tables"), singular: N_("Local Temporary Table") },
   { type: "shadows", label: N_("Shadows"), singular: N_("Shadow") },
   { type: "blob_filters", label: N_("BLOB Filters"), singular: N_("BLOB Filter") },
 ];

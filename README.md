@@ -24,7 +24,7 @@ as a container next to your server.
 
 | Area | What it does |
 |---|---|
-| **Object Explorer** | Servers → databases → (Firebird 6: schemas →) tables, views, procedures, functions, packages, triggers, sequences, domains, exceptions, indices, roles, users, system tables, collations, shadows and BLOB filters. Objects load lazily, and every node has a context menu. |
+| **Object Explorer** | Servers → databases → (Firebird 6: schemas →) tables, views, procedures, functions, packages, triggers, sequences, domains, exceptions, indices, roles, users, system tables, collations, shadows and BLOB filters (Firebird 6: also tablespaces and local temporary tables). Objects load lazily, and every node has a context menu. |
 | **Object dialogs** | pgAdmin-style create/alter dialogs with SQL preview: a table designer (columns, constraints, indices, triggers), columns, constraints, indices (partial, expression), views, sequences, domains, exceptions and roles. A PSQL editor maps compile errors to lines. Also a grants editor, comments, renames, and drop with a preview of what depends on the object. |
 | **SQL (DDL)** | Re-creatable DDL for every object, and a full database extract (like `isql -x`) ordered by dependencies. Round-trip tests run on every CI run. |
 | **Query Tool** | CodeMirror editor with column-aware autocompletion, minimap, macros and configurable shortcuts. Splits scripts with `SET TERM`. Cancel, parameter prompts, detailed plans with a plan diagram and plan diff, I/O and record stats per statement, and transaction settings. Export results to CSV, TSV, JSON, SQL, Markdown or XLSX, **chart them**, and keep a **shared query library**. Optional AI assistant (opt-in). |

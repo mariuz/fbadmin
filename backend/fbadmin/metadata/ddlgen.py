@@ -111,6 +111,25 @@ def _security(v: Any) -> str | None:
     return v
 
 
+def _tablespace(v: Any) -> str:
+    """The tablespace name of a spec, ``""`` for the primary one (the database file)."""
+    t = _txt(v)
+    return "" if t.upper() == "PRIMARY" else t
+
+
+def _tablespace_clause(v: Any, engine: int, script: Script | None, table: Any = None) -> str:
+    """`` TABLESPACE x``. ``table``: for an index or a key, the tablespace of its table - an index is created
+    in its table's tablespace unless told otherwise, so the database file is then named too (``PRIMARY``)."""
+    ts = _tablespace(v)
+    if not ts and not _tablespace(table):
+        return ""
+    if engine < 6:
+        if script:
+            script.warn("Tablespaces need Firebird 6; the tablespace is ignored.")
+        return ""
+    return f" TABLESPACE {q(ts) if ts else 'PRIMARY'}"
+
+
 def _need_fb4(engine: int, script: Script, what: str) -> bool:
     if engine < 4:
         script.warn(f"{what} requires Firebird 4 or newer; skipped.")
@@ -123,6 +142,7 @@ COMMENT_KEYWORDS = {
     "functions": "FUNCTION", "packages": "PACKAGE", "triggers": "TRIGGER", "sequences": "SEQUENCE",
     "domains": "DOMAIN", "exceptions": "EXCEPTION", "indices": "INDEX", "roles": "ROLE", "users": "USER",
     "collations": "COLLATION", "charsets": "CHARACTER SET", "blob_filters": "FILTER",
+    "tablespaces": "TABLESPACE",
 }
 
 
@@ -136,6 +156,8 @@ def comment_on(otype: str, name: str, text: Any, sub: str | None = None, package
         if otype in ("procedures", "functions"):
             owner = f"{q(package)}.{q(name)}" if package else q(name)
             return f"COMMENT ON PARAMETER {owner}.{q(sub)} IS {_comment_value(text)}"
+        if otype == "packages":  # Firebird 6: constants declared in the package
+            return f"COMMENT ON CONSTANT {q(name)}.{q(sub)} IS {_comment_value(text)}"
         raise DDLError(f"{otype} have no sub-objects to comment on")
     kw = COMMENT_KEYWORDS.get(otype)
     if not kw:
@@ -224,7 +246,10 @@ def constraint_def(c: Spec, keep_auto_name: bool = True) -> str:
     idx = _txt(c.get("index_name"))
     if idx or c.get("index_desc"):
         out += " USING " + ("DESC " if c.get("index_desc") else "") + "INDEX " + q(idx or name or "IX_" + ctype[:2])
-    return out
+    if "tablespace" not in c:
+        return out  # not chosen: the server puts the index of the key in the tablespace of the table
+    # Firebird 6 (the tablespaces are only read from such a database)
+    return out + _tablespace_clause(c.get("tablespace"), 6, None, c.get("table_tablespace"))
 
 
 def _constraint_key(c: Spec, renames: dict[str, str]) -> tuple:
@@ -256,7 +281,9 @@ def index_create(i: Spec, table: str, engine: int, script: Script | None = None)
             out += f" WHERE {cond}"
         elif script:
             script.warn("Partial indices (WHERE) need Firebird 5; condition ignored.")
-    return out
+    if "tablespace" not in i:
+        return out  # not chosen: the server creates the index in the tablespace of its table
+    return out + _tablespace_clause(i.get("tablespace"), engine, script, i.get("table_tablespace"))
 
 
 def _index_key(i: Spec, renames: dict[str, str]) -> tuple:
@@ -282,6 +309,8 @@ def index_script(spec: Spec, original: Spec | None, engine: int) -> Script:
                 sc.add(f"ALTER INDEX {q(name)} INACTIVE")
         elif bool(spec.get("active", True)) != bool(original.get("active", True)):
             sc.add(f"ALTER INDEX {q(name)} {'ACTIVE' if spec.get('active', True) else 'INACTIVE'}")
+        if same and _tablespace(spec.get("tablespace")) != _tablespace(original.get("tablespace")):
+            sc.add(index_move(name, spec.get("tablespace")))
     else:
         sc.add(index_create(spec, table, engine, sc))
         if spec.get("active") is False:
@@ -291,6 +320,11 @@ def index_script(spec: Spec, original: Spec | None, engine: int) -> Script:
     if _txt(spec.get("comment")) != _txt((original or {}).get("comment")):
         sc.add(comment_on("indices", name, spec.get("comment")))
     return sc
+
+
+def index_move(name: str, tablespace: Any) -> str:
+    """Move an index to a tablespace (``PRIMARY``: back into the database file). Firebird 6."""
+    return f"ALTER INDEX {q(name)} SET TABLESPACE TO {q(_tablespace(tablespace)) if _tablespace(tablespace) else 'PRIMARY'}"
 
 
 # -------------------------------------------------------------------- tables
@@ -314,8 +348,9 @@ def table_create(spec: Spec, engine: int) -> Script:
             raise DDLError("External tables cannot be global temporary tables")
         out += f" EXTERNAL FILE {s(ext)}"
     lines = [column_def(c, engine, sc) for c in cols]
+    table_ts = spec.get("tablespace") if engine >= 6 else None
     for c in spec.get("constraints") or []:
-        lines.append(constraint_def(c))
+        lines.append(constraint_def({**c, "table_tablespace": table_ts}))
     out += " (\n    " + ",\n    ".join(lines) + "\n)"
     if kind == "gtt_preserve":
         out += " ON COMMIT PRESERVE ROWS"
@@ -324,9 +359,12 @@ def table_create(spec: Spec, engine: int) -> Script:
     sec = _security(spec.get("sql_security"))
     if sec and _need_fb4(engine, sc, "SQL SECURITY"):
         out += f" SQL SECURITY {sec}"
+    if _tablespace(spec.get("tablespace")) and kind != "persistent":
+        raise DDLError("Temporary tables cannot be placed in a tablespace")
+    out += _tablespace_clause(spec.get("tablespace"), engine, sc)
     sc.add(out)
     for i in spec.get("indices") or []:
-        sc.add(index_create(i, name, engine, sc))
+        sc.add(index_create({**i, "table_tablespace": table_ts}, name, engine, sc))
         if i.get("active") is False:
             sc.add(f"ALTER INDEX {q(i['name'])} INACTIVE")
     if _txt(spec.get("comment")):
@@ -396,6 +434,17 @@ def table_alter(spec: Spec, original: Spec, engine: int) -> Script:
     if _txt(spec.get("external_file")) != _txt(original.get("external_file")):
         sc.warn("The external file of a table cannot be changed; recreate the table.")
 
+    # a new index or key lands in the table's tablespace unless it names its own: always name it then
+    table_ts = (_tablespace(original.get("tablespace")) or _tablespace(spec.get("tablespace"))) if engine >= 6 else None
+
+    moving = engine >= 6 and _tablespace(original.get("tablespace")) != _tablespace(spec.get("tablespace"))
+
+    def placed(x: Spec) -> Spec:
+        """A new key or index with its tablespace: one that names none follows the table, also while it moves."""
+        if "tablespace" not in x and moving:
+            x = {**x, "tablespace": spec.get("tablespace")}
+        return {**x, "table_tablespace": table_ts}
+
     old_cols = {c["name"]: c for c in original.get("columns") or []}
     new_cols = spec.get("columns") or []
     renames: dict[str, str] = {}
@@ -427,6 +476,7 @@ def table_alter(spec: Spec, original: Spec, engine: int) -> Script:
     new_cons = spec.get("constraints") or []
     matched = {c.get("orig_name") for c in new_cons if c.get("orig_name") in old_cons}
     drop_cons, add_cons = [], []
+    moved_keys: list[tuple[str, Any]] = []
     for n, c in old_cons.items():
         if n not in matched:
             drop_cons.append(c)
@@ -447,6 +497,8 @@ def table_alter(spec: Spec, original: Spec, engine: int) -> Script:
                         chk = re.sub(rf'(?<![\w$"]){re.escape(x)}(?![\w$])', q(renames[x]), chk)
                     c = {**c, "check": chk}
                 add_cons.append(c)
+            elif _tablespace(c.get("tablespace")) != _tablespace(o.get("tablespace")) and o.get("index"):
+                moved_keys.append((o["index"], c.get("tablespace")))  # the key stays; its index moves
         else:
             add_cons.append(c)
     order = {"FOREIGN KEY": 0, "CHECK": 1, "UNIQUE": 2, "PRIMARY KEY": 3}
@@ -502,9 +554,9 @@ def table_alter(spec: Spec, original: Spec, engine: int) -> Script:
 
     for c in sorted(add_cons, key=lambda c: 3 - order.get(_txt(c.get("type")).upper(), 0)):
         keep = not (c.get("auto_name") and c.get("orig_name") == c.get("name"))
-        sc.add(f"ALTER TABLE {t} ADD {constraint_def(c, keep_auto_name=keep)}")
+        sc.add(f"ALTER TABLE {t} ADD {constraint_def(placed(c), keep_auto_name=keep)}")
     for i in create_idx:
-        sc.add(index_create(i, name, engine, sc))
+        sc.add(index_create(placed(i), name, engine, sc))
         if i.get("active") is False:
             sc.add(f"ALTER INDEX {q(i['name'])} INACTIVE")
     for i in toggle_idx:
@@ -516,6 +568,24 @@ def table_alter(spec: Spec, original: Spec, engine: int) -> Script:
     osec, nsec = _security(original.get("sql_security")), _security(spec.get("sql_security"))
     if osec != nsec and _need_fb4(engine, sc, "SQL SECURITY"):
         sc.add(f"ALTER TABLE {t} ALTER SQL SECURITY {nsec}" if nsec else f"ALTER TABLE {t} DROP SQL SECURITY")
+
+    # Firebird 6: move the table's data, or an index that is otherwise unchanged, to another tablespace
+    ots, nts = _tablespace(original.get("tablespace")), _tablespace(spec.get("tablespace"))
+    if ots != nts:
+        if engine < 6:
+            sc.warn("Tablespaces need Firebird 6; the tablespace is ignored.")
+        else:
+            sc.add(f"ALTER TABLE {t} SET TABLESPACE TO {q(nts) if nts else 'PRIMARY'}")
+            sc.warn("Moving a table to another tablespace copies its data; this can take a while on big tables.")
+    created = {id(i) for i in create_idx}
+    for i in new_idx:
+        on = i.get("orig_name")
+        if id(i) not in created and on in old_idx and engine >= 6 \
+                and _tablespace(i.get("tablespace")) != _tablespace(old_idx[on].get("tablespace")):
+            sc.add(index_move(i["name"], i.get("tablespace")))
+    if engine >= 6:
+        for index, ts in moved_keys:
+            sc.add(index_move(index, ts))
 
     # comments
     if _txt(spec.get("comment")) != _txt(original.get("comment")):
@@ -609,7 +679,15 @@ def procedure_script(spec: Spec, original: Spec | None, engine: int) -> Script:
 def function_script(spec: Spec, original: Spec | None, engine: int) -> Script:
     sc = Script()
     name = _name(spec, what="Function name")
-    out = f"CREATE OR ALTER FUNCTION {q(name)}"
+    aggregate = bool(spec.get("aggregate"))
+    if aggregate and engine < 6:
+        raise DDLError("Aggregate functions need Firebird 6")
+    if original and bool(original.get("aggregate")) != aggregate:
+        # CREATE OR ALTER cannot turn one kind into the other
+        sc.add(f"DROP FUNCTION {q(original['name'])}")
+        sc.warn("A function cannot change between scalar and aggregate: it is dropped and created again, "
+                "so its privileges are lost and code that uses it must still compile.")
+    out = f"CREATE OR ALTER {'AGGREGATE ' if aggregate else ''}FUNCTION {q(name)}"
     out += " (\n    " + _params(spec["inputs"]) + ")" if spec.get("inputs") else " ()"
     out += f"\nRETURNS {_name(spec, 'returns', 'Return type')}"
     if spec.get("deterministic"):
@@ -739,6 +817,32 @@ def exception_script(spec: Spec, original: Spec | None, engine: int) -> Script:
     return sc
 
 
+def tablespace_script(spec: Spec, original: Spec | None, engine: int) -> Script:
+    """Firebird 6 tablespace: ``{name, file, comment}``."""
+    sc = Script()
+    name = _name(spec, what="Tablespace name")
+    if engine < 6:
+        raise DDLError("Tablespaces need Firebird 6")
+    if name.upper() == "PRIMARY":
+        raise DDLError("PRIMARY is the database file itself; choose another name")
+    file = _txt(spec.get("file"))
+    if not file:
+        raise DDLError("A tablespace needs a file (a path on the server)")
+    if not original:
+        sc.add(f"CREATE TABLESPACE {q(name)} FILE {s(file)}")
+    else:
+        if original["name"] != name:
+            sc.warn("Tablespaces cannot be renamed; the name change is ignored.")
+            name = original["name"]
+        if file != _txt(original.get("file")):
+            sc.add(f"ALTER TABLESPACE {q(name)} SET FILE TO {s(file)}")
+            sc.warn("SET FILE only changes the path stored in the database: it does not move the file. "
+                    "Move the file yourself, with the database shut down.")
+    if _txt(spec.get("comment")) != _txt((original or {}).get("comment")):
+        sc.add(comment_on("tablespaces", name, spec.get("comment")))
+    return sc
+
+
 SYSTEM_PRIVILEGES = [
     "USER_MANAGEMENT", "READ_RAW_PAGES", "CREATE_USER_TYPES", "USE_NBACKUP_UTILITY", "CHANGE_SHUTDOWN_MODE",
     "TRACE_ANY_ATTACHMENT", "MONITOR_ANY_ATTACHMENT", "ACCESS_SHUTDOWN_DATABASE", "CREATE_DATABASE",
@@ -845,6 +949,7 @@ RENAME_UNSUPPORTED = {
     "roles": "Roles cannot be renamed.",
     "users": "Users cannot be renamed.",
     "collations": "Collations cannot be renamed.",
+    "tablespaces": "Tablespaces cannot be renamed.",
 }
 
 
@@ -1006,6 +1111,7 @@ GENERATORS = {
     "exception": exception_script,
     "role": role_script,
     "collation": collation_script,
+    "tablespace": tablespace_script,
     "comments": comments_script,
     "rename": rename_script,
     "grants": grants_script,

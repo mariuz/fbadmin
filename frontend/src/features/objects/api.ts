@@ -19,6 +19,9 @@ export interface Lookups {
   charsets: string[];
   collations: Array<{ name: string; charset: string }>;
   system_privileges: string[];
+  /** Firebird 6: user tablespaces ([] on older servers) and the tables stored in one. */
+  tablespaces?: string[];
+  table_tablespaces?: Record<string, string>;
 }
 
 export interface Grant {

@@ -18,7 +18,12 @@ interface Ext { name?: string | null; engine?: string | null; body?: string | nu
 interface RoutineSpec {
   name: string; kind?: string; inputs?: Param[]; outputs?: Param[]; returns?: string; deterministic?: boolean;
   body?: string | null; external?: Ext | null; sql_security?: string | null; comment?: string | null;
+  /** Firebird 6: CREATE AGGREGATE FUNCTION */
+  aggregate?: boolean;
 }
+
+const AGGREGATE_BODY = "DECLARE TOTAL BIGINT = 0;\nBEGIN\n  ON ACCUMULATE DO\n  BEGIN\n    TOTAL = TOTAL + COALESCE(X, 0);\n  END\n  ON GROUP DO\n  BEGIN\n    RETURN TOTAL;\n  END\nEND";
+const SCALAR_BODY = "BEGIN\n  RETURN X + 1;\nEND";
 
 function ParamsGrid(props: { title: string; value: Param[]; onChange: (v: Param[]) => void; prefix: string }) {
   const v = props.value;
@@ -79,6 +84,17 @@ function routineGeneral(s: RoutineSpec, set: (p: Partial<RoutineSpec>) => void, 
         <Field label={t("Returns")}><Text mono value={s.returns} onChange={(x) => set({ returns: x })} placeholder="INTEGER" /></Field>
         <span />
         <Check checked={!!s.deterministic} onChange={(x) => set({ deterministic: x })} label="DETERMINISTIC" />
+        {engine >= 6 && s.kind !== "external" && <>
+          <span />
+          <Check checked={!!s.aggregate} label={t("Aggregate function")}
+            title={t("Firebird 6: called once per row of a group (ON ACCUMULATE) and once for its result (ON GROUP), like SUM or COUNT.")}
+            onChange={(x) => set({
+              aggregate: x,
+              // a new function still has the sample body: swap it for the sample of the other kind
+              ...(!editing && (s.body === SCALAR_BODY || s.body === AGGREGATE_BODY) ? { body: x ? AGGREGATE_BODY : SCALAR_BODY } : {}),
+            })} />
+          {editing && <><span /><span className="muted small">{t("Changing between scalar and aggregate drops the function and creates it again.")}</span></>}
+        </>}
       </>}
       <Field label={t("SQL security")} hint={t("Firebird 4+: run with the privileges of the owner (DEFINER) or of the caller (INVOKER)")}>
         <SecuritySelect value={s.sql_security} engine={engine} onChange={(x) => set({ sql_security: x })} />
@@ -115,7 +131,7 @@ export function FunctionDialog(props: { serverId: string; dbId: string; name?: s
   const lk = useLookups(sid, dbid);
   const { spec: s, setSpec, original, error } = useSpec<RoutineSpec>(sid, dbid, "functions", props.name, () => ({
     name: "NEW_FUNCTION", kind: "psql", inputs: [{ name: "X", type: "INTEGER" }], returns: "INTEGER", deterministic: true,
-    body: "BEGIN\n  RETURN X + 1;\nEND",
+    body: SCALAR_BODY,
   }));
   const deps = useDependents(sid, dbid, "functions", props.name);
   const set = (p: Partial<RoutineSpec>) => setSpec((x) => (x ? { ...x, ...p } : x));

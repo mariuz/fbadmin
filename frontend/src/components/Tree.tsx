@@ -291,10 +291,13 @@ function objectNodes(sid: string, dbid: string, otype: string, items: Array<Reco
 }
 
 // server-wide objects, not part of a schema
-const GLOBAL_TYPES = new Set(["users", "roles", "shadows", "blob_filters"]);
+const GLOBAL_TYPES = new Set(["users", "roles", "shadows", "blob_filters", "tablespaces"]);
+// Firebird 6 objects: the server reports a count only when it has them
+const OPTIONAL_TYPES = new Set(["tablespaces", "local_temporary_tables"]);
 
 export function databaseFolders(sid: string, dbid: string, counts: Record<string, number>, schema?: string): NodeSpec[] {
-  return OBJECT_TYPES.filter((ot) => !schema || schema === "PUBLIC" || !GLOBAL_TYPES.has(ot.type)).map((ot) => ({
+  return OBJECT_TYPES.filter((ot) => (!schema || schema === "PUBLIC" || !GLOBAL_TYPES.has(ot.type))
+    && !(OPTIONAL_TYPES.has(ot.type) && counts[ot.type] === undefined)).map((ot) => ({
     // "@schema" keeps React keys unique; it is stripped when matching the selection
     key: keys.folder(sid, dbid, ot.type) + (schema ? "@" + schema : ""),
     label: t(ot.label),

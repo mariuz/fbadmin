@@ -83,6 +83,11 @@ change the definition, the index is dropped and created again. An index that enf
 constraint can only be activated, recomputed or commented on; change its definition in the
 table designer.
 
+On Firebird 6, the table designer, the constraint form and the index dialog also have a
+**Tablespace** list once the database has a tablespace, and the function dialog has an
+**Aggregate function** box. The **Tablespaces** folder has its own dialog. See
+[Firebird 6: new objects](FIREBIRD6.md#new-objects-in-firebird-6).
+
 ## View editor
 
 The view editor has three fields: an optional column list, the SELECT (in the SQL editor)

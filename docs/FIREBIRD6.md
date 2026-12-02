@@ -85,15 +85,69 @@ them were checked again on build 6.0.0.2524, and all still apply.
 No new data types have shipped in the snapshots yet. The field types in `RDB$TYPES` match
 Firebird 5.
 
-## Not supported yet
+## New objects in Firebird 6
 
-Build 6.0.0.2524 has these new objects. Their SQL runs in the Query Tool, but fbadmin has no tree
-nodes, dialogs or DDL extract for them yet (see the [roadmap](https://github.com/mariuz/fbadmin/blob/main/ROADMAP.md)):
+fbadmin finds each of these at runtime from the system tables. On Firebird 3, 4 and 5 the folders, fields
+and options below are not shown.
 
-- tablespaces (`CREATE TABLESPACE`, `RDB$TABLESPACES`);
-- constants in packages (`RDB$CONSTANTS`);
-- local temporary tables (`CREATE LOCAL TEMPORARY TABLE`, `MON$LOCAL_TEMPORARY_TABLES`);
-- user-defined aggregate functions (`RDB$AGGREGATE_FLAG`).
+### Tablespaces
+
+A tablespace is a second file that holds tables and indices (`CREATE TABLESPACE name FILE 'path'`). The
+database file itself is the tablespace `PRIMARY`.
+
+- **Tree:** the folder **Tablespaces** (database-wide, like roles) lists them. The properties show the
+  file, the owner and the tables and indices stored in it.
+- **Dialog:** *Create tablespace…* and *Edit tablespace…* take the name, the file (a path on the server)
+  and a comment. Changing the file runs `ALTER TABLESPACE … SET FILE TO`: this only updates the path
+  stored in the database, so move the file yourself with the database shut down.
+- **Table designer, constraint and index dialogs:** a **Tablespace** list appears once the database has a
+  tablespace. Changing it for an existing table or index moves it (`ALTER TABLE … SET TABLESPACE TO`,
+  `ALTER INDEX … SET TABLESPACE TO`); nothing is dropped. Moving a table copies its data and leaves its
+  indices where they are.
+- **Drop:** the server refuses to drop a tablespace that still holds something. The drop preview lists
+  those tables and indices; move them first.
+
+Firebird creates an index, and the index of a key, in the tablespace of its table unless the statement
+names another. fbadmin therefore always writes the clause for an index of a table that is in a
+tablespace, `TABLESPACE PRIMARY` included, so a script puts every index back where it was.
+
+### Constants in packages
+
+`CONSTANT name type = value;` in a package header (public) or body (private). The package properties
+list the constants with their type and value. The package source already declares them, so the DDL adds
+only their comments (`COMMENT ON CONSTANT package.name`), which you edit under *Comments…* on the
+package.
+
+### Aggregate functions
+
+`CREATE AGGREGATE FUNCTION` with `ON ACCUMULATE DO` and `ON GROUP DO` blocks. The function list and the
+properties mark them, and their DDL uses `CREATE OR ALTER AGGREGATE FUNCTION`. The function dialog has
+an **Aggregate function** box. The server cannot alter a scalar function into an aggregate or back, so
+the dialog and the schema diff drop the function and create it again, and say so in a warning.
+
+### Local temporary tables
+
+`CREATE LOCAL TEMPORARY TABLE` makes a table that only the connection that created it can see; it is
+not in `RDB$RELATIONS`. The folder **Local Temporary Tables** reads `MON$LOCAL_TEMPORARY_TABLES` and
+lists the tables of every open connection as `NAME #attachment`, with their columns, the user and a
+`CREATE` script. They are read-only in the tree: only the connection that owns one can read or drop it.
+The monitoring table does not report a BLOB column's sub type, so those columns show as `BLOB`.
+
+### DDL extract and schema diff
+
+- The extract creates the tablespaces before the tables, writes the `TABLESPACE` clauses, uses
+  `CREATE AGGREGATE FUNCTION` for aggregates and adds the comments on tablespaces and constants.
+- The diff creates missing tablespaces first and drops removed ones last. A table, key or index that
+  differs only in its tablespace is moved, not recreated.
+- A tablespace is a file on one server. The migration script names the file of the source database and
+  warns about it: change the path before you run the script on the same server. When both databases have
+  the tablespace but with different files, the diff reports it and changes nothing.
+
+### Engine behaviour to know about
+
+After `DROP TABLESPACE`, the connections that were open before fail on the monitoring tables
+(`TABLESPACE (id=…)`) until they reconnect (build 6.0.0.2524). fbadmin replaces its own metadata
+connections after it runs the statement; an open Query Tool tab may need a reconnect.
 
 ## Running the tests against Firebird 6
 

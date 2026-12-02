@@ -15,6 +15,7 @@ by a lock.
 from __future__ import annotations
 
 import os
+import re
 import threading
 import time
 import uuid
@@ -44,6 +45,7 @@ class FbConnection:
         self.conn = conn
         self.lock = threading.RLock()
         self.last_used = time.time()
+        self.discard = False  # close when released (taken out of the pool while in use)
 
     def close(self) -> None:
         with self.lock:
@@ -195,7 +197,7 @@ class ConnectionManager:
                 fbc.conn.commit()
             except (firebirdsql.OperationalError, OSError, ConnectionError, BrokenPipeError) as exc:
                 # Connection may be dead (server restart, attachment killed): drop it.
-                if _is_connection_lost(exc):
+                if _is_connection_lost(exc) or _is_stale_attachment(exc):
                     self._drop_meta(key, fbc)
                     fbc.close()
                 else:
@@ -209,6 +211,28 @@ class ConnectionManager:
                 _restore_search_path(fbc)
             fbc.last_used = time.time()
             fbc.lock.release()
+            if fbc.discard:
+                fbc.close()
+
+    def after_sql(self, server_id: str, db_id: str, sql: str | None) -> None:
+        """Called after a script ran. Firebird 6: once a tablespace is dropped, the attachments that were open
+        before fail on the monitoring tables ("TABLESPACE (id=...)") until they reconnect, so the pooled
+        metadata connections of the database are replaced. Never raises."""
+        try:
+            if not sql or not _DROP_TABLESPACE.search(sql):
+                return
+            with self._lock:
+                pool = self._meta.pop((server_id, db_id), None) or []
+            for fbc in pool:
+                if fbc.lock.acquire(blocking=False):
+                    try:
+                        fbc.close()
+                    finally:
+                        fbc.lock.release()
+                else:
+                    fbc.discard = True  # in use: closed when it is released
+        except Exception:  # noqa: BLE001 - a hook must not break the statement that ran
+            pass
 
     def is_connected(self, server_id: str, db_id: str) -> bool:
         return bool(self._meta.get((server_id, db_id)))
@@ -563,6 +587,14 @@ def _safe_rollback(conn) -> None:
         conn.rollback()
     except Exception:
         pass
+
+
+_DROP_TABLESPACE = re.compile(r"\bDROP\s+TABLESPACE\b", re.I)
+
+
+def _is_stale_attachment(exc: Exception) -> bool:
+    """Firebird 6: an attachment opened before a DROP TABLESPACE fails on MON$ queries until it reconnects."""
+    return "TABLESPACE (id=" in str(exc)
 
 
 def _is_connection_lost(exc: Exception) -> bool:

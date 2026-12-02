@@ -8,7 +8,7 @@ import { Area, DlgModal, Field, ObjectDialog, Text, useSpec } from "./common";
 import { N_, t } from "../../i18n";
 
 /** Object types that are browsed only (no drop from the tree). */
-const READ_ONLY = new Set(["charsets", "shadows", "blob_filters", "system_tables"]);
+const READ_ONLY = new Set(["charsets", "shadows", "blob_filters", "system_tables", "local_temporary_tables"]);
 export const canDrop = (otype: string) => !READ_ONLY.has(otype);
 
 const label = (otype: string) => {
@@ -177,7 +177,7 @@ export function CommentsDialog(props: { serverId: string; dbId: string; otype: s
         </div>
         {spec.items.length > 0 && (
           <table className="coltable" style={{ width: "100%", marginTop: 12 }}>
-            <thead><tr className="muted"><td style={{ width: "30%" }}>{spec.items[0].kind === "column" ? t("Column") : t("Parameter")}</td><td>{t("Comment")}</td></tr></thead>
+            <thead><tr className="muted"><td style={{ width: "30%" }}>{spec.items[0].kind === "column" ? t("Column") : spec.items[0].kind === "constant" ? t("Constant") : t("Parameter")}</td><td>{t("Comment")}</td></tr></thead>
             <tbody>{spec.items.map((it, i) => (
               <tr key={it.name}>
                 <td className="mono">{it.name}</td>

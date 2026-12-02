@@ -102,6 +102,7 @@ def execute(sid: str, body: ExecuteIn):
                          with_plan=body.with_plan, state=sess, params=body.params, stats=stats,
                          keep_cursor=body.keep_cursor)
     schema_history.after_sql(sess.server_id, sess.db_id, body.sql, res["transaction_open"])
+    st.manager.after_sql(sess.server_id, sess.db_id, body.sql)
     regressions.after_sql(sess.server_id, sess.db_id, res)  # query regression tracking (tracked databases)
     return res
 

@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import re
 
+from contextlib import contextmanager
 from functools import cached_property
 from typing import Any
 
 from ..schema_ctx import current_schema, inline_params, scope_sql
 from .catalog_extras import CatalogExtras, sql_security_clause
+from .fb6_objects import Fb6Objects, index_tablespace_clause, tablespace_clause
 from .types import format_type, quote_ident, sql_string
 
 # Object types shown in the object explorer, in display order.
@@ -32,6 +34,8 @@ OBJECT_TYPES: dict[str, dict[str, str]] = {
     "system_tables": {"label": "System Tables", "singular": "System Table"},
     "collations": {"label": "Collations", "singular": "Collation"},
     "charsets": {"label": "Character Sets", "singular": "Character Set"},
+    "tablespaces": {"label": "Tablespaces", "singular": "Tablespace"},  # Firebird 6
+    "local_temporary_tables": {"label": "Local Temporary Tables", "singular": "Local Temporary Table"},  # FB 6
     "shadows": {"label": "Shadows", "singular": "Shadow"},
     "blob_filters": {"label": "BLOB Filters", "singular": "BLOB Filter"},
 }
@@ -118,7 +122,7 @@ class _Captured(Exception):
 _ORDER_BY_TAIL = re.compile(r"\s+ORDER\s+BY\s+[^()']*$", re.I)
 
 
-class Catalog(CatalogExtras):
+class Catalog(CatalogExtras, Fb6Objects):
     """Metadata reader bound to a single open connection."""
 
     def __init__(self, conn, schema: str | None = None):
@@ -196,13 +200,23 @@ class Catalog(CatalogExtras):
     def has_column(self, relation: str, column: str) -> bool:
         key = (relation, column)
         if key not in self._col_cache:
-            r = self.one(
-                "SELECT COUNT(*) AS n FROM RDB$RELATION_FIELDS WHERE RDB$RELATION_NAME = ? AND RDB$FIELD_NAME = ?",
-                (relation, column),
-                scoped=relation[:4] not in ("RDB$", "MON$", "SEC$"),
-            )
+            with self.not_captured():
+                r = self.one(
+                    "SELECT COUNT(*) AS n FROM RDB$RELATION_FIELDS WHERE RDB$RELATION_NAME = ? AND RDB$FIELD_NAME = ?",
+                    (relation, column),
+                    scoped=relation[:4] not in ("RDB$", "MON$", "SEC$"),
+                )
             self._col_cache[key] = bool(r and r["n"])
         return self._col_cache[key]
+
+    @contextmanager
+    def not_captured(self):
+        """Run a feature check inside a lister: ``count_objects`` captures the lister's own query, not this one."""
+        capture, self._capture = getattr(self, "_capture", False), False
+        try:
+            yield
+        finally:
+            self._capture = capture
 
     @cached_property
     def default_charset(self) -> str:
@@ -259,7 +273,8 @@ class Catalog(CatalogExtras):
     def object_counts(self) -> dict[str, int]:
         out = {}
         for t in OBJECT_TYPES:
-            if t in ("users", "system_tables"):
+            if t in ("users", "system_tables") or (t == "tablespaces" and not self.tablespaces_supported) or (
+                    t == "local_temporary_tables" and not self.local_temporary_tables_supported):
                 continue
             try:
                 out[t] = self.count_objects(t)
@@ -327,7 +342,7 @@ class Catalog(CatalogExtras):
     def _list_functions(self):
         return self.rows(
             "SELECT TRIM(RDB$FUNCTION_NAME) AS name, RDB$LEGACY_FLAG AS legacy, RDB$VALID_BLR AS valid, "
-            "TRIM(RDB$OWNER_NAME) AS owner, RDB$DESCRIPTION AS description FROM RDB$FUNCTIONS "
+            "TRIM(RDB$OWNER_NAME) AS owner, RDB$DESCRIPTION AS description" + self.aggregate_col() + " FROM RDB$FUNCTIONS "
             "WHERE COALESCE(RDB$SYSTEM_FLAG, 0) = 0 AND RDB$PACKAGE_NAME IS NULL ORDER BY RDB$FUNCTION_NAME"
         )
 
@@ -455,8 +470,9 @@ class Catalog(CatalogExtras):
             "SELECT TRIM(rc.RDB$CONSTRAINT_NAME) AS name, TRIM(rc.RDB$CONSTRAINT_TYPE) AS ctype, "
             "TRIM(rc.RDB$INDEX_NAME) AS index_name, i.RDB$INDEX_TYPE AS index_desc, "
             "TRIM(refc.RDB$UPDATE_RULE) AS update_rule, TRIM(refc.RDB$DELETE_RULE) AS delete_rule, "
-            "TRIM(i2.RDB$RELATION_NAME) AS ref_table, TRIM(i2.RDB$INDEX_NAME) AS ref_index "
-            "FROM RDB$RELATION_CONSTRAINTS rc "
+            "TRIM(i2.RDB$RELATION_NAME) AS ref_table, TRIM(i2.RDB$INDEX_NAME) AS ref_index"
+            + self.tablespace_col("i") + self.table_tablespace_col("rc.RDB$RELATION_NAME")
+            + " FROM RDB$RELATION_CONSTRAINTS rc "
             "LEFT JOIN RDB$INDICES i ON i.RDB$INDEX_NAME = rc.RDB$INDEX_NAME "
             "LEFT JOIN RDB$REF_CONSTRAINTS refc ON refc.RDB$CONSTRAINT_NAME = rc.RDB$CONSTRAINT_NAME "
             "LEFT JOIN RDB$RELATION_CONSTRAINTS rc2 ON rc2.RDB$CONSTRAINT_NAME = refc.RDB$CONST_NAME_UQ "
@@ -475,6 +491,8 @@ class Catalog(CatalogExtras):
                 "index": r["index_name"],
                 "descending": bool(r["index_desc"]),
                 "columns": self.index_segments(r["index_name"]) if r["index_name"] else [],
+                "tablespace": self.user_tablespace(r.get("tablespace")),
+                "table_tablespace": self.user_tablespace(r.get("table_tablespace")),
             }
             if r["ctype"] == "FOREIGN KEY":
                 item.update(
@@ -511,7 +529,9 @@ class Catalog(CatalogExtras):
         idx = c.get("index")
         if idx and idx != c["name"] and not idx.startswith("RDB$"):
             s += f" USING {'DESC ' if c.get('descending') else ''}INDEX {quote_ident(idx)}"
-        return s
+        if not c.get("index"):
+            return s  # a check constraint
+        return s + index_tablespace_clause(c.get("tablespace"), c.get("table_tablespace"))
 
     # ------------------------------------------------------------- indices
     def indices(self, relation: str | None = None, name: str | None = None) -> list[dict[str, Any]]:
@@ -522,7 +542,8 @@ class Catalog(CatalogExtras):
             "i.RDB$UNIQUE_FLAG AS is_unique, i.RDB$INDEX_TYPE AS descending, i.RDB$INDEX_INACTIVE AS inactive, "
             "i.RDB$EXPRESSION_SOURCE AS expr, i.RDB$STATISTICS AS selectivity, "
             "TRIM(rc.RDB$CONSTRAINT_NAME) AS constraint_name, TRIM(rc.RDB$CONSTRAINT_TYPE) AS constraint_type, "
-            "i.RDB$DESCRIPTION AS description" + cond_col + " FROM RDB$INDICES i "
+            "i.RDB$DESCRIPTION AS description" + cond_col + self.tablespace_col("i")
+            + self.table_tablespace_col("i.RDB$RELATION_NAME") + " FROM RDB$INDICES i "
             "LEFT JOIN RDB$RELATION_CONSTRAINTS rc ON rc.RDB$INDEX_NAME = i.RDB$INDEX_NAME "
             "WHERE " + where + " ORDER BY i.RDB$INDEX_NAME",
             (relation or name,),
@@ -535,6 +556,8 @@ class Catalog(CatalogExtras):
             r["inactive"] = bool(r["inactive"])
             r["expr"] = (r.get("expr") or "").strip() or None
             r["cond"] = (r.get("cond") or "").strip() or None
+            r["tablespace"] = self.user_tablespace(r.get("tablespace"))
+            r["table_tablespace"] = self.user_tablespace(r.get("table_tablespace"))
         return rows
 
     def _index_ddl(self, i: dict) -> str:
@@ -546,7 +569,7 @@ class Catalog(CatalogExtras):
             s += " (" + ", ".join(quote_ident(c) for c in i["columns"]) + ")"
         if i.get("cond"):
             s += f" {i['cond']}"
-        s += ";"
+        s += index_tablespace_clause(i.get("tablespace"), i.get("table_tablespace")) + ";"
         if i["inactive"]:
             s += f"\nALTER INDEX {quote_ident(i['name'])} INACTIVE;"
         return s
@@ -665,9 +688,9 @@ class Catalog(CatalogExtras):
         obj.setdefault("type", otype)
         obj.setdefault("name", name)
         self.extra_properties(otype, name, obj)
-        if otype not in ("users",):
+        if otype not in ("users", "tablespaces", "local_temporary_tables"):
             obj["dependencies"] = self.dependencies(name)
-        if self.schema and otype not in ("users", "roles"):
+        if self.schema and otype not in ("users", "roles", "tablespaces"):
             obj["schema"] = self.schema
             obj.setdefault("properties", {})["Schema"] = self.schema
             if self.schema != "PUBLIC" and obj.get("ddl"):
@@ -679,12 +702,14 @@ class Catalog(CatalogExtras):
         r = self.one(
             "SELECT TRIM(RDB$RELATION_NAME) AS name, RDB$RELATION_TYPE AS relation_type, "
             "TRIM(RDB$OWNER_NAME) AS owner, RDB$EXTERNAL_FILE AS external_file, RDB$DESCRIPTION AS description, "
-            "RDB$SYSTEM_FLAG AS system_flag" + self.sql_security_col("RDB$RELATIONS") + " FROM RDB$RELATIONS "
+            "RDB$SYSTEM_FLAG AS system_flag" + self.sql_security_col("RDB$RELATIONS") + self.tablespace_col()
+            + " FROM RDB$RELATIONS "
             "WHERE RDB$RELATION_NAME = ? AND RDB$VIEW_BLR IS NULL",
             (name,),
         )
         if not r:
             return None
+        r["tablespace"] = self.user_tablespace(r.get("tablespace"))
         cols = self.columns(name)
         cons = self.constraints(name)
         idx = self.indices(relation=name)
@@ -698,6 +723,8 @@ class Catalog(CatalogExtras):
             "External file": (r["external_file"] or "").strip() or None,
             "Comment": r["description"],
         }
+        if r["tablespace"]:
+            props["Tablespace"] = r["tablespace"]
         self.add_security_property(props, r)
         obj = {"properties": props, "columns": cols, "constraints": cons, "indices": idx, "triggers": trg}
         obj["ddl"] = self._table_ddl(r, cols, cons, idx, trg)
@@ -744,6 +771,7 @@ class Catalog(CatalogExtras):
         elif rtype == 5:
             out += " ON COMMIT DELETE ROWS"
         out += sql_security_clause(t.get("sql_security"), " ")
+        out += tablespace_clause(t.get("tablespace"))
         out += ";\n"
         for c in cons:
             if c["type"] in ("FOREIGN KEY", "CHECK"):
@@ -840,20 +868,22 @@ class Catalog(CatalogExtras):
             "RDB$DETERMINISTIC_FLAG AS is_deterministic, RDB$VALID_BLR AS valid, RDB$RETURN_ARGUMENT AS ret, "
             "TRIM(RDB$MODULE_NAME) AS module, TRIM(RDB$ENTRYPOINT) AS entrypoint, TRIM(RDB$ENGINE_NAME) AS engine, "
             "TRIM(RDB$OWNER_NAME) AS owner, RDB$DESCRIPTION AS description"
-            + self.sql_security_col("RDB$FUNCTIONS") + " FROM RDB$FUNCTIONS "
+            + self.sql_security_col("RDB$FUNCTIONS") + self.aggregate_col() + " FROM RDB$FUNCTIONS "
             "WHERE RDB$FUNCTION_NAME = ? AND RDB$PACKAGE_NAME IS NULL",
             (name,),
         )
         if not r:
             return None
         args = self.function_args(name)
-        ddl = self._function_ddl(name, args, r) + ";\n"
+        aggregate = bool(r.get("is_aggregate"))
+        ddl = self._function_ddl(name, args, r, FUNCTION_KEYWORDS[aggregate]) + ";\n"
         if r["description"]:
             ddl += f"\nCOMMENT ON FUNCTION {quote_ident(name)} IS {sql_string(r['description'])};\n"
         return {
             "properties": {
                 "Name": r["name"],
-                "Kind": "Legacy UDF" if r["legacy"] else "PSQL" if not r["engine"] else f"External ({r['engine']})",
+                "Kind": ("Legacy UDF" if r["legacy"] else "PSQL" if not r["engine"] else f"External ({r['engine']})")
+                + (", aggregate" if aggregate else ""),
                 "Deterministic": bool(r["is_deterministic"]),
                 "Owner": r["owner"],
                 "Valid": bool(r["valid"]) if r["valid"] is not None else None,
@@ -861,6 +891,7 @@ class Catalog(CatalogExtras):
             },
             "parameters": [a for a in args if a["position"] != (r["ret"] or 0)],
             "returns": next((a["data_type"] for a in args if a["position"] == (r["ret"] or 0)), None),
+            "aggregate": aggregate,
             "source": r["source"],
             "ddl": ddl,
         }
@@ -909,15 +940,24 @@ class Catalog(CatalogExtras):
             ddl += f"\nRECREATE PACKAGE BODY {qn}\nAS\n{r['body'].strip()};\n"
         if r["description"]:
             ddl += f"\nCOMMENT ON PACKAGE {qn} IS {sql_string(r['description'])};\n"
+        constants = self.package_constants(name)  # Firebird 6; their declarations are in the sources above
+        for c in constants:
+            if c["description"]:
+                ddl += f"\nCOMMENT ON CONSTANT {qn}.{quote_ident(c['name'])} IS {sql_string(c['description'])};\n"
+        props = {
+            "Name": r["name"],
+            "Owner": r["owner"],
+            "Body valid": bool(r["valid"]),
+            "Procedures": ", ".join(p["name"] for p in procs) or None,
+            "Functions": ", ".join(f["name"] for f in funcs) or None,
+            "Comment": r["description"],
+        }
+        if constants:
+            props["Constants"] = ", ".join(
+                f"{c['name']} = {c['value']}" + (" (private)" if c["private"] else "") for c in constants)
         return {
-            "properties": {
-                "Name": r["name"],
-                "Owner": r["owner"],
-                "Body valid": bool(r["valid"]),
-                "Procedures": ", ".join(p["name"] for p in procs) or None,
-                "Functions": ", ".join(f["name"] for f in funcs) or None,
-                "Comment": r["description"],
-            },
+            "properties": props,
+            "constants": constants,
             "source": r["header"],
             "body": r["body"],
             "ddl": ddl,
@@ -1198,8 +1238,11 @@ _DROP_KEYWORDS = {
     "tables": "TABLE", "system_tables": "TABLE", "views": "VIEW", "procedures": "PROCEDURE",
     "functions": "FUNCTION", "packages": "PACKAGE", "triggers": "TRIGGER", "sequences": "SEQUENCE",
     "domains": "DOMAIN", "exceptions": "EXCEPTION", "indices": "INDEX", "roles": "ROLE", "users": "USER",
-    "collations": "COLLATION",
+    "collations": "COLLATION", "tablespaces": "TABLESPACE",
 }
+
+# CREATE OR ALTER keyword by "is an aggregate function" (Firebird 6)
+FUNCTION_KEYWORDS = {False: "CREATE OR ALTER FUNCTION", True: "CREATE OR ALTER AGGREGATE FUNCTION"}
 
 
 def drop_statement(otype: str, name: str) -> str:
