@@ -6,13 +6,13 @@ Trace API, nbackup, gstat, replication and the Firebird 5 profiler.
 
 Legend: ✅ done · 🚧 in progress · ⬜ planned · 💡 idea / needs research
 
-Supported Firebird versions: **3.0, 4.0, 5.0** (tested in CI) and the **6.0 snapshots**
-(SQL schemas; a CI job that is allowed to fail). Firebird 2.5 is end-of-life and out of
+Supported Firebird versions: **3.0, 4.0, 5.0** and the **6.0 snapshots**
+(SQL schemas, tablespaces and the other new objects), all tested in required CI jobs. Firebird 2.5 is end-of-life and out of
 scope.
 
 **Status:** milestones 0.1 to 2.0, the engineering backlog and the phone and tablet layout are
-implemented and verified in CI against real services. Firebird 6.0 final support waits for the
-6.0 release. Milestone 2.2 is done and 2.3 lacks only push notifications; milestones 2.4 and 2.5 are done; milestones 2.1, 2.6 and 3.0 below are planned. The current release is **2.3.1** ([release notes](docs/release-notes/v2.3.1.md)): on
+implemented and verified in CI against real services, Firebird 6 against its newest 6.0 build (the
+switch to the 6.0 final image is the last item, under Ongoing). Milestone 2.2 is done and 2.3 lacks only push notifications; milestones 2.4 and 2.5 are done; milestones 2.1, 2.6 and 3.0 below are planned. The current release is **2.4.0** ([release notes](docs/release-notes/v2.4.0.md)): on
 [PyPI](https://pypi.org/project/firebird-admin/) (`pip install firebird-admin`), on
 [GitHub Releases](https://github.com/mariuz/fbadmin/releases) with desktop installers for Windows,
 macOS and Linux, as a Docker image, and documented at https://mariuz.github.io/fbadmin/.
@@ -189,11 +189,10 @@ exact DDL before it runs, like pgAdmin.
 - ✅ Fuzz tests for the SQL splitter; property tests for DDL round-trips with generated schemas
 - ✅ Compatibility tests against the [firebird-qa](https://github.com/FirebirdSQL/firebird-qa) corpus of DDL *(weekly `compat.yml`; needs `FBADMIN_QA_DIR` locally)*
 
-## Milestone 1.1 — Firebird 6.0 final, alerts and backups 🚧
+## Milestone 1.1 — Firebird 6, alerts and backups ✅
 
 - ✅ **Firebird 6 required in CI:** the Firebird 6 jobs fail the build like those for Firebird 3, 4 and 5 (no `continue-on-error`): the backend tests with both drivers and the browser tests for schemas, against the newest 6.0 build (6.0.0.2524; only the `6-snapshot` image exists so far). The engine workarounds were checked again and all still apply (see [docs/FIREBIRD6.md](docs/FIREBIRD6.md))
 - ✅ **New Firebird 6 objects:** tablespaces (tree folder, dialog, tablespace lists in the table, constraint and index dialogs, move instead of recreate), constants in packages (properties, comments), user-defined aggregate functions (dialog, `CREATE AGGREGATE FUNCTION` DDL) and local temporary tables (tree folder read from the monitoring tables); all four in the DDL extract and the schema diff, detected at runtime so Firebird 3, 4 and 5 are unchanged ([docs/FIREBIRD6.md](docs/FIREBIRD6.md#new-objects-in-firebird-6))
-- ⬜ **Firebird 6.0 final release:** when it ships, switch CI to the release image and remove the workarounds the engine no longer needs
 - ✅ **Alerts:** email (SMTP), Slack-compatible and signed JSON webhook channels; event rules (failed scheduled job, failed test restore, validation errors, failed upload) and condition rules checked every minute (OAT gap with the holder named, long-running transactions, replication lag, unreachable database), with cool-downs, "resolved" messages and a delivery history ([docs/ALERTS.md](docs/ALERTS.md)). Verified against a real SMTP server (Mailpit), a local webhook receiver and Firebird 3, 4, 5 and 6
 - ✅ **Backup verification:** scheduled backups can be test-restored into a scratch database (opened, then dropped); old backups are only pruned and a backup only uploaded after it passed. Also on demand per archived backup. Scheduled validations count Firebird's reported errors (checked with a deliberately damaged data page)
 - ✅ **Cloud backup targets:** S3 and S3-compatible services, Azure Blob Storage and Google Cloud Storage, with per-schedule folder and retention; no cloud SDKs (requests signed by fbadmin), `env:` references for secrets. Verified against SeaweedFS (S3 API), Azurite and fake-gcs-server, including multipart uploads and a full backup → test restore → upload → retention run; real AWS, Azure and Google accounts are not part of CI
@@ -310,7 +309,7 @@ Also fixed in this milestone:
 - ✅ **Server MSI: server mode, first administrator and HTTPS at install:** `SERVER_MODE`, `ADMIN_USER` / `ADMIN_EMAIL` / `ADMIN_PASSWORD` (a one-time file deleted once the account exists, hidden in MSI logs) and `CERTFILE` / `KEYFILE`, so a silent install is ready for other machines without editing `fbadmin.toml` ([docs/admin/service.md](docs/admin/service.md))
 - ✅ **Reported issues (result grid):** spreadsheet-style selection of cells, rows and columns ([#14](https://github.com/mariuz/fbadmin/issues/14)), a Copy menu with headers, IN lists, INSERT / UPDATE / UPDATE OR INSERT, CSV, JSON and Markdown ([#15](https://github.com/mariuz/fbadmin/issues/15)), a context menu in the grid and the native right-click menu in the desktop app ([#16](https://github.com/mariuz/fbadmin/issues/16)), Execute + Fetch all with Shift+F5 ([#13](https://github.com/mariuz/fbadmin/issues/13)), and the Messages tab with the real row count and fetch time ([#12](https://github.com/mariuz/fbadmin/issues/12))
 - ✅ **Upgrade test for the server packages:** CI installs the latest release's MSI and deb, adds data and changes settings, upgrades to the new build and checks that `fbadmin.toml`, the data, the service account and the firewall rule survive and that the new program runs; same-version rebuilds replace the installed MSI (rpm: inspected only, the runners have no rpm-based systemd)
-- ⬜ **Release from the Actions UI:** a manual *Cut release* workflow that checks the version and release notes, creates the tag and starts the release, so a release needs no local git
+- ✅ **Release from the Actions UI:** a manual *Cut release* workflow that checks the version and release notes, creates the tag and starts the release, so a release needs no local git
 - ⬜ **Disconnect follow-ups:** an idle timeout on the server that disconnects a browser session that never said goodbye (a crashed browser), and an opt-in *reconnect on start* per server for desktop users
 - ⬜ **Trace: one row per statement:** pair each statement's start and finish events, so a statement shows as *running* until it finishes
 - ⬜ **Server-side export of very large results:** stream CSV or XLSX from the server straight to a download, without going through the browser
@@ -332,6 +331,7 @@ Also fixed in this milestone:
 - ⬜ **Code signing** of the desktop builds (deferred; the workflow is ready and needs the owner's certificates as repository secrets)
 - ⬜ **Community translations** through Weblate, and more languages
 - ✅ **Phone and tablet layout** for checking on servers away from a desk: the Object Explorer as a drawer, a ⋯ menu for the toolbar, touch-sized targets, long-press and ⋮ action sheets, full-screen dialogs, the server overview as the phone landing page, a collapsible sidebar on tablets, and add-to-home-screen icons; tested on emulated Pixel, iPhone and iPad screens with accessibility audits in all themes ([docs/MOBILE.md](docs/MOBILE.md))
+- ⬜ **Firebird 6.0 final release** (expected towards the end of 2027): when it ships, switch CI from the `6-snapshot` image to the release image and remove the workarounds the engine no longer needs
 
 ## How to contribute to the roadmap
 
