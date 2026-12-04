@@ -569,7 +569,7 @@ jobs:
     runs-on: ubuntu-latest
     # the GNOME SDK image with flatpak-builder; the manifest pip-installs the wheel (network at build time)
     container:
-      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-47
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
       options: --privileged
     continue-on-error: true
     steps:
@@ -581,6 +581,14 @@ jobs:
         run: |
           python3 -m pip install --break-system-packages build >/dev/null 2>&1 || python3 -m pip install build
           scripts/build-dist.sh
+      # The image's runtimes sit in a lower overlayfs layer, and updating them in place fails
+      # with "Invalid cross-device link" whenever Flathub has a newer SDK build than the image.
+      # Move them to the job's own disk so flatpak-builder can update them.
+      - name: Move the Flatpak runtimes off the overlay filesystem
+        run: |
+          cp -a /var/lib/flatpak "$RUNNER_TEMP/flatpak"
+          rm -rf /var/lib/flatpak
+          ln -s "$RUNNER_TEMP/flatpak" /var/lib/flatpak
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
           bundle: fbadmin.flatpak

@@ -15,7 +15,7 @@
 # the OpenURI portal.
 app-id: io.github.mariuz.fbadmin
 runtime: org.gnome.Platform
-runtime-version: "47"
+runtime-version: "51"
 sdk: org.gnome.Sdk
 command: fbadmin-desktop
 finish-args:
