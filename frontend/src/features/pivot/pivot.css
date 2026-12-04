@@ -1,0 +1,8 @@
+/* Pivot view of a Query Tool result (features/pivot). */
+.qpivot-body { flex: 1; min-height: 0; overflow: auto; padding: 0 0 6px; }
+.qpivot-table { border-collapse: separate; border-spacing: 0; }
+.qpivot-table td.num, .qpivot-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.qpivot-table th.qpivot-rh { text-align: left; font-weight: 500; background: var(--panel-2); position: sticky; left: 0; z-index: 1; }
+.qpivot-table thead th { position: sticky; top: 0; z-index: 2; }
+.qpivot-table .qpivot-total { font-weight: 600; }
+.qpivot-table tfoot td, .qpivot-table tfoot th { border-top: 2px solid var(--border); position: sticky; bottom: 0; background: var(--panel-2); }

@@ -230,6 +230,28 @@ example a complex CHECK) are skipped and reported.
 
 Every entry links to the object in the Object Explorer.
 
+## Schema lint
+
+**Schema lint…** in a database's menu checks design rules against the metadata; a table's **Lint** tab
+shows the findings for that table, its columns and indices, and the
+[check-up](MONITORING.md) reports how many there are. Each finding names the object, says why the rule
+matters (hover the rule) and, where SQL fixes it, shows the statement with a **Query Tool** button; **Open
+the fixes in the Query Tool** or **Propose as a change request…** take all of them. Nothing runs by itself.
+
+| Rule | Severity | What it finds |
+|---|---|---|
+| Table without a primary key | warning | Persistent and global temporary tables with no primary key. When a unique constraint exists, the suggested fix makes its columns the key. |
+| Redundant index | warning | An index whose columns are the leading part of another index on the same table, in the same direction (same columns as a primary key, a foreign key's index or another index). Indices that enforce a constraint and unique indices that add a rule are not reported. Firebird indexes every foreign key itself, so "a foreign key without an index" cannot happen; the usual mistake is a hand-made index next to the one Firebird made. |
+| Foreign key type differs from the referenced column | warning | A foreign key column of another length, scale or character set than the column it references (for example `VARCHAR(10)` referencing `VARCHAR(20)`). |
+| CHAR column where VARCHAR fits | info | `CHAR(n)` columns of 10 characters or more (not binary `OCTETS`). The fix changes the type and trims the padding the stored values keep. |
+| Name that is a reserved word | warning / info | A name that becomes a reserved word in a newer Firebird than the server's (warning: it breaks unquoted SQL after an upgrade), or that already is one (info: it is quoted today). Uses the keyword lists of the [upgrade assistant](UPGRADE.md). |
+| Name that needs double quotes | info | Names in lower or mixed case or with other characters, which must be quoted in exactly that case. |
+
+Column and domain renames are offered as SQL; Firebird cannot rename tables, views and routines.
+
+API: `GET /api/servers/{id}/databases/{db}/lint`, optionally `?table=NAME` and `?rules=redundant_index,char_column`.
+In server mode it needs read access to the whole database, like the schema report.
+
 ## Code
 
 - backend: `backend/fbadmin/schema/` - `model.py` (schema snapshot shared by extract and diff),

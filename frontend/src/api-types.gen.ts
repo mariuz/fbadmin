@@ -3651,6 +3651,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/servers/{server_id}/databases/{db_id}/lint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Schema Lint
+         * @description Findings of the schema lint rules, one per object, with the SQL that fixes each where there is one;
+         *     with ``table``, only that table and its columns and indices.
+         */
+        get: operations["schema_lint_api_servers__server_id__databases__db_id__lint_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/servers/{server_id}/databases/{db_id}/maintenance/backup": {
         parameters: {
             query?: never;
@@ -3944,6 +3965,67 @@ export interface paths {
         put?: never;
         /** Online */
         post: operations["online_api_servers__server_id__databases__db_id__maintenance_online_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/servers/{server_id}/databases/{db_id}/maintenance/pitr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Restore Points
+         * @description Every nbackup restore point (newest first) with its chain; read from the database and saved by fbadmin,
+         *     or from the saved copy when the database cannot be opened.
+         */
+        get: operations["restore_points_api_servers__server_id__databases__db_id__maintenance_pitr_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/servers/{server_id}/databases/{db_id}/maintenance/pitr/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Plan
+         * @description The restore point chosen by ``guid``/``id``/``at`` and the nbackup command that restores it.
+         */
+        post: operations["plan_api_servers__server_id__databases__db_id__maintenance_pitr_plan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/servers/{server_id}/databases/{db_id}/maintenance/pitr/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore
+         * @description Restore the chain of the chosen point into ``database_path`` (a new file; never the database itself).
+         */
+        post: operations["restore_api_servers__server_id__databases__db_id__maintenance_pitr_restore_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7700,6 +7782,19 @@ export interface components {
         PathIn: {
             /** Database Path */
             database_path?: string | null;
+        };
+        /** PitrIn */
+        PitrIn: {
+            /** At */
+            at?: string | null;
+            /** Database Path */
+            database_path?: string | null;
+            /** Guid */
+            guid?: string | null;
+            /** Id */
+            id?: number | null;
+            /** Register As */
+            register_as?: string | null;
         };
         /** ProfileAttachIn */
         ProfileAttachIn: {
@@ -17014,6 +17109,42 @@ export interface operations {
             };
         };
     };
+    schema_lint_api_servers__server_id__databases__db_id__lint_get: {
+        parameters: {
+            query?: {
+                table?: string | null;
+                /** @description comma-separated rule ids; all by default */
+                rules?: string | null;
+            };
+            header?: never;
+            path: {
+                server_id: string;
+                db_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     backup_job_api_servers__server_id__databases__db_id__maintenance_backup_post: {
         parameters: {
             query?: never;
@@ -17538,6 +17669,110 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_points_api_servers__server_id__databases__db_id__maintenance_pitr_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: string;
+                db_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    plan_api_servers__server_id__databases__db_id__maintenance_pitr_plan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: string;
+                db_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PitrIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_api_servers__server_id__databases__db_id__maintenance_pitr_restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: string;
+                db_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PitrIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };

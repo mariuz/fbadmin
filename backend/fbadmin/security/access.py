@@ -581,6 +581,7 @@ _DB_RULES: list[tuple[str, re.Pattern[str], int, Any, str]] = [
     ("GET", re.compile(r"^/designer/(?:comments/)?[^/]+/([^/]+)$"), READ, 1, ""),
     ("GET", re.compile(r"^/designer/lookups$"), READ, None, "whole"),
     ("GET", re.compile(r"^/schema/(?:extract|report|erd|search)$"), READ, None, "whole"),
+    ("GET", re.compile(r"^/lint$"), READ, None, "whole"),  # schema lint names every object
     ("GET", re.compile(r"^/schema/export$"), READ, "q:table", "whole-if-missing"),
     ("POST", re.compile(r"^/schema/export$"), READ, "b:table", "whole-if-missing"),
     ("POST", re.compile(r"^/schema/(?:import|generate)$"), WRITE, "b:table", "whole-if-missing"),

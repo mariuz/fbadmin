@@ -3,6 +3,11 @@
 import { N_ } from "../../i18n";
 
 export const MESSAGES = [
+  N_("Schema lint: {count} design finding(s)"),
+  N_("Design rules found tables without a primary key, redundant indices, foreign keys of another type than the column they reference, CHAR columns, or names that are (or will become) reserved words. They do not slow the database today, but make it harder to use, replicate or upgrade."),
+  N_("Open schema lint"),
+  N_("Tables without a primary key"), N_("Redundant indices"), N_("Foreign keys of another type than the referenced column"),
+  N_("CHAR columns where VARCHAR fits"), N_("Names that are reserved words"), N_("Names that need double quotes"),
   N_("{count} capacity limit(s) are near"),
   N_("The capacity forecast projects growth to the limits it runs into: the space budget, the transaction counter, the column a sequence fills and the 255 formats of a table. Act before the limit stops the application."),
   N_("Open the capacity forecast"),

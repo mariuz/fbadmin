@@ -73,6 +73,22 @@ steps for the light, dark and high-contrast themes.
 - **TSV** copies the charted data (after combining, top N and grouping) to the clipboard, ready
   to paste into a spreadsheet.
 
+## Pivot
+
+**Pivot**, next to **Chart**, cross-tabulates the fetched rows in the browser:
+
+- **Rows**: the column the rows are grouped by, and optionally a second one (**then by**); groups are
+  ordered numerically when the values are numbers, alphabetically otherwise, with `(null)` last.
+- **Columns**: an optional column whose values spread across the top (at most 60; the least frequent
+  ones are folded into **Other**).
+- **Value**: **Count rows**, or the **Sum**, **Average**, **Minimum** or **Maximum** of a numeric column.
+  Values that are not numbers are left out and counted below the controls.
+
+Totals are shown per row, per column and overall; **Shade cells** colours the cells by value. **Copy**
+puts the pivot on the clipboard as tab-separated text (pastes into a spreadsheet). Like the chart, the
+pivot covers the rows fetched so far; **Load all rows** fetches the rest (up to 50,000). The pivot logic is
+`frontend/src/features/pivot/pivot.ts`, unit-tested in `frontend/tests/pivot.test.ts`.
+
 ## For developers
 
 The chart is a *result view* registered with `registerResultView` (`frontend/src/registry.tsx`).

@@ -37,6 +37,32 @@ does not support are disabled in the UI and rejected by the API with a clear mes
 * **Fixup** (`nbackup -F`, `isc_action_svc_nfix`) — Firebird 4+ only (FB3 has no service for it).
 * **Restore chain** (`isc_action_svc_nrest`): list the level 0, 1, … files in order.
 
+### Point-in-time restore
+
+**Point-in-time restore…** in a database's menu is a wizard that does the chain bookkeeping for you:
+
+1. **Restore point.** Every backup in the nbackup history, newest first, with its level and the chain behind
+   it: the backup, the latest level below it made before it, and so on down to level 0. Choose one, or
+   enter a time and fbadmin picks the latest complete chain made at or before it. A point whose lower
+   level is missing from the history (a level 2 with no level 1 after the last level 0) is shown as
+   incomplete and cannot be chosen.
+2. **New database.** The file to restore into, on the Firebird server (by default next to the database,
+   named after the point's time), and a name to register it under. The equivalent `nbackup -R` command is
+   shown. fbadmin refuses to restore over the database itself: check the copy, then swap the files or
+   point the application at it.
+3. **Restore** runs `nbackup -R` through the Services API as a job, and registers the result.
+
+The history is stored in the database it describes, so it is lost with that database. fbadmin keeps a
+copy of each database's history in `<data dir>/nbackup-history/`, refreshed whenever the wizard (or the
+API) reads it; when the database cannot be opened, the wizard says so and uses that copy. The backup
+files must still be where nbackup wrote them. Backups made with `nbackup -B <guid>` (based on a chosen
+earlier backup instead of the latest one of the level below) look the same in the history, so their
+chain is built as for plain levels.
+
+API: `GET /api/servers/{id}/databases/{db}/maintenance/pitr` (points and chains, `source`
+`database` or `saved`), `POST …/pitr/plan` and `POST …/pitr/restore` with `guid` (or `id`) or `at`,
+`database_path` and `register_as`.
+
 ## Validate & repair (gfix)
 
 * **Online validation** (`isc_action_svc_validate`, FB3+) with table/index include/exclude

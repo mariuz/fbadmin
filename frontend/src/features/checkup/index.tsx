@@ -21,6 +21,7 @@ import { AiInspection } from "./AiInspection";
 import { ScheduleCheckupDialog } from "./schedule";
 import { checkupApi, type CheckupAction, type CheckupFinding, type CheckupReport, type CheckupState, type Severity } from "./api";
 import { openForecast } from "../forecast";
+import { openSchemaLint } from "../schema-lint";
 
 const SEV: Record<Severity, string> = { critical: "critical", warning: "warning", info: "info" };
 const sevLabel = (s: Severity) => (s === "critical" ? t("critical") : s === "warning" ? t("warning") : t("info"));
@@ -124,6 +125,7 @@ function CheckupTab(props: { serverId: string; dbId: string; visible: boolean })
           if (PERF_VIEWS.has(p.target)) openPerformance(app, sid, dbid, p.target);
           else if (p.target === "regressions") openRegressions(app, sid, dbid);
           else if (p.target === "forecast") openForecast(app, sid, dbid);
+          else if (p.target === "lint") openSchemaLint(app, sid, dbid);
           else if (MAINT_VIEWS[p.target]) {
             const db = app.servers.find((s) => s.id === sid)?.databases.find((d) => d.id === dbid);
             app.openTab({ kind: "maintenance", title: t("{name} · maintenance", { name: db?.name ?? "db" }), serverId: sid, dbId: dbid, props: { section: MAINT_VIEWS[p.target], nonce: Date.now() } });

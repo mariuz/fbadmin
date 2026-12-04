@@ -48,7 +48,7 @@ WEIGHT = {
     "oat_stuck": 100, "lock_waits_now": 95, "nbackup_locked": 90, "capacity": 88, "selectivity_outdated": 85,
     "selectivity_never": 84, "regressions": 80, "record_versions": 75, "page_cache": 70, "oit_stuck": 65,
     "lock_contention": 60, "long_transactions": 55, "inactive_indices": 50, "missing_indices": 45,
-    "sweep_off": 30, "storage": 20, "unselective_indices": 15, "nbackup_merge": 12, "history_off": 10,
+    "sweep_off": 30, "schema_lint": 25, "storage": 20, "unselective_indices": 15, "nbackup_merge": 12, "history_off": 10,
 }
 
 _lock = threading.Lock()
@@ -223,7 +223,7 @@ def cache_window(server_id: str, db_id: str, hours: float = 1.0) -> dict[str, An
 def analyze(facts: dict[str, Any]) -> list[dict[str, Any]]:
     """Findings, most important first."""
     out: list[dict[str, Any]] = []
-    for fn in (_transactions, _sweep, _cache, _locks, _indices, _gstat, _history, _nbackup, _capacity):
+    for fn in (_transactions, _sweep, _cache, _locks, _indices, _gstat, _history, _nbackup, _capacity, _lint):
         out += fn(facts)
     # a stuck OAT is the cause of the record versions behind it: never rank it below them
     by = {f["code"]: f for f in out}
@@ -561,6 +561,33 @@ def _nbackup(f: dict) -> list[dict]:
     return []
 
 
+_LINT_RULES = {  # rule id -> label (schemalint.RULES titles)
+    "no_primary_key": "Tables without a primary key", "redundant_index": "Redundant indices",
+    "fk_type_mismatch": "Foreign keys of another type than the referenced column",
+    "char_column": "CHAR columns where VARCHAR fits", "reserved_word": "Names that are reserved words",
+    "quoted_name": "Names that need double quotes",
+}
+
+
+def _lint(f: dict) -> list[dict]:
+    """Design rules (schemalint.py): one summary finding; the details are in the Schema lint view."""
+    lint = f.get("lint")
+    if not lint:
+        return []
+    warn = (lint.get("counts") or {}).get("warning") or 0
+    total = warn + ((lint.get("counts") or {}).get("info") or 0)
+    if not total:
+        return []
+    return [finding(
+        "schema_lint", "warning" if warn else "info", "Schema lint: {count} design finding(s)",
+        "Design rules found tables without a primary key, redundant indices, foreign keys of another type than "
+        "the column they reference, CHAR columns, or names that are (or will become) reserved words. They do not "
+        "slow the database today, but make it harder to use, replicate or upgrade.",
+        {"count": total},
+        evidence=[{"label": _LINT_RULES.get(r, r), "value": _n(n)} for r, n in (lint.get("by_rule") or {}).items() if n],
+        actions=[open_view("Open schema lint", "lint")])]
+
+
 # ===================================================================== running
 def run(server_id: str, db_id: str, *, with_gstat: bool = True, log=lambda _line: None) -> dict[str, Any]:
     """Collect everything, analyze it and keep the report as the database's last one."""
@@ -592,6 +619,16 @@ def run(server_id: str, db_id: str, *, with_gstat: bool = True, log=lambda _line
                 facts.update(collect_database(conn))
             finally:
                 end_transaction(conn, commit=False)
+
+    def schema_lint() -> None:
+        from ..schemalint import lint
+
+        with st.manager.meta(server_id, db_id) as conn:
+            try:
+                r = lint(Catalog(conn))
+            finally:
+                end_transaction(conn, commit=False)
+        facts["lint"] = {"counts": r["counts"], "by_rule": r["by_rule"]}
 
     def capacity() -> None:
         from . import forecast
@@ -639,6 +676,7 @@ def run(server_id: str, db_id: str, *, with_gstat: bool = True, log=lambda _line
     step("history", hist)
     step("capacity forecast", capacity)
     step("advisor", advisor)
+    step("schema lint", schema_lint)
     findings = analyze(facts)
     d = facts.get("database") or {}
     gaps = (facts.get("transactions") or {}).get("gaps") or {}

@@ -52,6 +52,8 @@ from . import windows
 from . import client
 from . import mcp
 from . import import_connections
+from . import schema_lint
+from . import pitr
 
 ROUTERS: list[APIRouter] = [
     servers.router,
@@ -106,4 +108,6 @@ ROUTERS: list[APIRouter] = [
     client.router,
     mcp.router,
     import_connections.router,
+    schema_lint.router,
+    pitr.router,
 ]
