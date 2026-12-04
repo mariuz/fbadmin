@@ -328,7 +328,7 @@ Also fixed in this milestone:
 - ✅ **Pivot view in the result grid:** **Pivot** next to **Chart**: one or two row fields, an optional column field, count/sum/average/min/max of a column, totals, shaded cells, copy as TSV, load all rows ([docs/CHARTS.md](docs/CHARTS.md#pivot))
 - ✅ **Schema lint:** tables without a primary key, redundant indices (Firebird indexes foreign keys itself, so the rule finds the extra index next to the one it made), foreign keys of another type than the referenced column, `CHAR` where `VARCHAR` fits, names that are or will become reserved words, names that need quotes; with the fix SQL; per database, per table (Lint tab) and in the check-up ([docs/SCHEMA_TOOLS.md](docs/SCHEMA_TOOLS.md#schema-lint))
 - ✅ **Point-in-time restore helper:** a wizard: choose a backup (or the latest one before a time), see the level chain behind it, restore it into a new file and register it; fbadmin keeps a copy of the nbackup history so it still works when the database is lost ([docs/MAINTENANCE.md](docs/MAINTENANCE.md#point-in-time-restore))
-- ⬜ **VS Code extension:** a thin client to an fbadmin server: object tree, run the selection, open DDL in the editor
+- ✅ **VS Code extension:** a thin client to an fbadmin server: servers, databases and objects in a view, run the selection (or the editor) with results beside it and errors underlined, open DDL in the editor, autocommit or commit/rollback; API token in VS Code's secret storage for server mode; tested in VS Code stable and 1.85 against a real fbadmin ([docs/VSCODE.md](docs/VSCODE.md))
 
 ## Milestone 3.0 — Teams and distribution ⬜
 

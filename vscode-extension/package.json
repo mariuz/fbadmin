@@ -1,0 +1,210 @@
+{
+  "name": "fbadmin",
+  "displayName": "fbadmin for Firebird",
+  "description": "Browse Firebird databases, open DDL and run SQL through an fbadmin server.",
+  "version": "0.1.0",
+  "publisher": "mariuz",
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mariuz/fbadmin"
+  },
+  "homepage": "https://github.com/mariuz/fbadmin/blob/main/docs/VSCODE.md",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "firebird",
+    "sql",
+    "database",
+    "fbadmin"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "fbadmin",
+          "title": "fbadmin",
+          "icon": "media/fbadmin.svg"
+        }
+      ]
+    },
+    "views": {
+      "fbadmin": [
+        {
+          "id": "fbadmin.explorer",
+          "name": "Servers"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "fbadmin.explorer",
+        "contents": "Connect to fbadmin to browse its servers and databases.\n[Set the fbadmin URL](command:fbadmin.configure)\n[Set an API token](command:fbadmin.setToken) (server mode)"
+      }
+    ],
+    "commands": [
+      {
+        "command": "fbadmin.refresh",
+        "title": "Refresh",
+        "category": "fbadmin",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "fbadmin.configure",
+        "title": "Set the fbadmin URL",
+        "category": "fbadmin"
+      },
+      {
+        "command": "fbadmin.setToken",
+        "title": "Set API token",
+        "category": "fbadmin"
+      },
+      {
+        "command": "fbadmin.clearToken",
+        "title": "Forget the API token",
+        "category": "fbadmin"
+      },
+      {
+        "command": "fbadmin.openWeb",
+        "title": "Open fbadmin in the browser",
+        "category": "fbadmin",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "fbadmin.openDdl",
+        "title": "Open DDL",
+        "category": "fbadmin"
+      },
+      {
+        "command": "fbadmin.newQuery",
+        "title": "New SQL editor",
+        "category": "fbadmin",
+        "icon": "$(new-file)"
+      },
+      {
+        "command": "fbadmin.chooseDatabase",
+        "title": "Choose the database of this editor",
+        "category": "fbadmin"
+      },
+      {
+        "command": "fbadmin.runSelection",
+        "title": "Run the selection (or the editor)",
+        "category": "fbadmin",
+        "icon": "$(play)"
+      },
+      {
+        "command": "fbadmin.commit",
+        "title": "Commit",
+        "category": "fbadmin"
+      },
+      {
+        "command": "fbadmin.rollback",
+        "title": "Rollback",
+        "category": "fbadmin"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "fbadmin.refresh",
+          "when": "view == fbadmin.explorer",
+          "group": "navigation"
+        },
+        {
+          "command": "fbadmin.openWeb",
+          "when": "view == fbadmin.explorer",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "fbadmin.newQuery",
+          "when": "view == fbadmin.explorer && viewItem == database",
+          "group": "inline"
+        },
+        {
+          "command": "fbadmin.newQuery",
+          "when": "view == fbadmin.explorer && viewItem == database"
+        },
+        {
+          "command": "fbadmin.openDdl",
+          "when": "view == fbadmin.explorer && viewItem == object"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "fbadmin.runSelection",
+          "when": "editorLangId == sql",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "fbadmin.openDdl",
+          "when": "false"
+        },
+        {
+          "command": "fbadmin.runSelection",
+          "when": "editorLangId == sql"
+        },
+        {
+          "command": "fbadmin.chooseDatabase",
+          "when": "editorLangId == sql"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "fbadmin.runSelection",
+        "key": "ctrl+enter",
+        "mac": "cmd+enter",
+        "when": "editorTextFocus && editorLangId == sql"
+      }
+    ],
+    "configuration": {
+      "title": "fbadmin",
+      "properties": {
+        "fbadmin.url": {
+          "type": "string",
+          "default": "http://127.0.0.1:5050",
+          "description": "URL of the fbadmin server (desktop mode on this computer, or a server in server mode with an API token)."
+        },
+        "fbadmin.autocommit": {
+          "type": "boolean",
+          "default": true,
+          "description": "Commit after each run. Off: the transaction stays open until \"fbadmin: Commit\" or \"fbadmin: Rollback\"."
+        },
+        "fbadmin.maxRows": {
+          "type": "number",
+          "default": 500,
+          "minimum": 1,
+          "maximum": 100000,
+          "description": "Rows fetched at most per SELECT."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "esbuild src/extension.ts --bundle --platform=node --target=node18 --format=cjs --external:vscode --outfile=dist/extension.js --sourcemap",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "node --test tests/*.test.ts",
+    "package": "npm run build && vsce package --no-dependencies -o fbadmin.vsix",
+    "vscode:prepublish": "npm run build",
+    "test:vscode": "npm run build && node tests/e2e/run.cjs"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "~1.85.0",
+    "@vscode/test-electron": "^2.5.2",
+    "@vscode/vsce": "^3.2.0",
+    "esbuild": "^0.24.0",
+    "typescript": "~5.6.0"
+  }
+}

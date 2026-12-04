@@ -259,6 +259,52 @@ jobs:
       - run: npm run i18n:check
         working-directory: frontend
 
+  vscode-extension:
+    name: VS Code extension
+    runs-on: ubuntu-latest
+    services:
+      firebird:
+        image: firebirdsql/firebird:5
+        env:
+          FIREBIRD_ROOT_PASSWORD: masterkey
+        ports:
+          - 3050:3050
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.18"
+          cache: npm
+          cache-dependency-path: vscode-extension/package-lock.json
+      - run: pip install -e backend
+      - run: npm ci
+        working-directory: vscode-extension
+      - run: npm run typecheck
+        working-directory: vscode-extension
+      - name: Wait for Firebird
+        run: for _ in $(seq 1 30); do (echo > /dev/tcp/127.0.0.1/3050) 2>/dev/null && break; sleep 1; done
+      - name: A throwaway fbadmin with a database
+        run: vscode-extension/scripts/test-fbadmin.sh 3050 | sed -n 's/^export //p' >> "$GITHUB_ENV"
+      # unit tests and the REST client against the running fbadmin
+      - run: npm test
+        working-directory: vscode-extension
+      # the extension in a real VS Code (stable and the oldest supported version)
+      - run: xvfb-run -a npm run test:vscode
+        working-directory: vscode-extension
+      - run: xvfb-run -a node tests/e2e/run.cjs
+        working-directory: vscode-extension
+        env:
+          VSCODE_TEST_VERSION: "1.85.2"
+      - run: npm run package
+        working-directory: vscode-extension
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fbadmin-vscode
+          path: vscode-extension/fbadmin.vsix
+
   api-types:
     name: API types up to date
     runs-on: ubuntu-latest

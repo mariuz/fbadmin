@@ -104,6 +104,7 @@ nav:
       - Kubernetes operator clusters: KUBERNETES.md
       - Command-line tool: CLI.md
       - MCP server for AI assistants: MCP.md
+      - VS Code extension: VSCODE.md
       - Local databases (embedded engine): EMBEDDED.md
       - Security and server mode: SECURITY.md
       - Two-factor sign-in, API tokens and permissions: PERMISSIONS.md
