@@ -241,6 +241,8 @@ async def _run_sql(call: Caller, args: dict) -> Any:
     q = f"/api/query/sessions/{sess}"
     try:
         status, _ = await call("PUT", q + "/options", {"read_only": read_only, "statement_timeout": 60_000})
+        if status >= 400:  # Firebird 3 has no statement timeout
+            status, _ = await call("PUT", q + "/options", {"read_only": read_only})
         if status >= 400 and read_only:
             raise ToolError("Cannot start a read-only transaction")
         res = await _post(call, q + "/execute", {"sql": args["sql"], "autocommit": not read_only,
