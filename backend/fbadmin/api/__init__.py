@@ -50,6 +50,8 @@ from . import comments
 from . import fleet
 from . import windows
 from . import client
+from . import mcp
+from . import import_connections
 
 ROUTERS: list[APIRouter] = [
     servers.router,
@@ -102,4 +104,6 @@ ROUTERS: list[APIRouter] = [
     fleet.router,
     windows.router,
     client.router,
+    mcp.router,
+    import_connections.router,
 ]

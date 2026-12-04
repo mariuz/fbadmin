@@ -109,7 +109,13 @@ class Target:
         from ..connections import wire_options
         from ..native import connect_services, driver_name, with_fallback
 
-        kw = dict(host=self.srv.host, port=self.srv.port, user=self.srv.user, password=self.password,
+        from ..sshtunnel import endpoint
+
+        try:
+            host, port = endpoint(self.srv)
+        except Exception as exc:  # noqa: BLE001 - SSH tunnel
+            raise CliError(f"Cannot open the SSH tunnel of {self.srv.name}: {clean_error(exc)}", CONNECT) from exc
+        kw = dict(host=host, port=port, user=self.srv.user, password=self.password,
                   wire_crypt=self.srv.wire_crypt, timeout=60, **wire_options(self.srv))
         try:
             if driver_name() == "native":

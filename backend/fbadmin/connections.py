@@ -80,9 +80,12 @@ def connect(
         if srv.read_only and not create:
             apply_tpb(conn, TxOptions(read_only=True).tpb())
         return conn
+    from .sshtunnel import endpoint
+
+    host, port = endpoint(srv)  # the server, or the local end of its SSH tunnel
     kwargs = dict(
-        host=srv.host,
-        port=srv.port,
+        host=host,
+        port=port,
         database=db_path,
         user=srv.user,
         password=password,
@@ -306,9 +309,12 @@ class ConnectionManager:
             with embedded_services() as svc:
                 yield svc
             return
+        from .sshtunnel import endpoint
+
+        host, port = endpoint(srv)
         kw = dict(
-            host=srv.host,
-            port=srv.port,
+            host=host,
+            port=port,
             user=srv.user,
             password=self._password(server_id),
             wire_crypt=srv.wire_crypt,

@@ -1534,6 +1534,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/import-connections/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply */
+        post: operations["apply_api_import_connections_apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/import-connections/local": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Local
+         * @description FlameRobin and DBeaver settings files of this computer's user (desktop mode).
+         */
+        get: operations["local_api_import_connections_local_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/import-connections/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview */
+        post: operations["preview_api_import_connections_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/jobs": {
         parameters: {
             query?: never;
@@ -1990,6 +2044,25 @@ export interface paths {
         post?: never;
         /** Delete */
         delete: operations["delete_api_maintenance_windows__wid__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mcp Get */
+        get: operations["mcp_get_api_mcp_get"];
+        put?: never;
+        /** Mcp Post */
+        post: operations["mcp_post_api_mcp_post"];
+        /** Mcp Delete */
+        delete: operations["mcp_delete_api_mcp_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2757,6 +2830,26 @@ export interface paths {
         put?: never;
         /** Add Server */
         post: operations["add_server_api_servers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/servers/ssh-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Ssh
+         * @description Open the SSH connection and a channel to the Firebird port; returns the host key fingerprint.
+         */
+        post: operations["test_ssh_api_servers_ssh_test_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8094,6 +8187,8 @@ export interface components {
              * @default false
              */
             shared?: boolean;
+            ssh?: components["schemas"]["SshConfig"] | null;
+            ssh_secret?: components["schemas"]["SshSecretIn"] | null;
             /**
              * User
              * @default SYSDBA
@@ -8134,6 +8229,8 @@ export interface components {
             save_password?: boolean | null;
             /** Shared */
             shared?: boolean | null;
+            ssh?: components["schemas"]["SshConfig"] | null;
+            ssh_secret?: components["schemas"]["SshSecretIn"] | null;
             /** User */
             user?: string | null;
             /** Wire Compress */
@@ -8238,6 +8335,66 @@ export interface components {
             token_user?: string;
             /** Url */
             url?: string | null;
+        };
+        /**
+         * SshConfig
+         * @description The non-secret part of a server's SSH tunnel.
+         */
+        SshConfig: {
+            /**
+             * Auth
+             * @default password
+             * @enum {string}
+             */
+            auth?: "password" | "key" | "agent";
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled?: boolean;
+            /** Host */
+            host: string;
+            /**
+             * Host Key
+             * @default
+             */
+            host_key?: string;
+            /**
+             * Port
+             * @default 22
+             */
+            port?: number;
+            /** User */
+            user: string;
+        };
+        /**
+         * SshSecretIn
+         * @description SSH password, private key text and passphrase; never returned by the API.
+         */
+        SshSecretIn: {
+            /** Key */
+            key?: string | null;
+            /** Passphrase */
+            passphrase?: string | null;
+            /** Password */
+            password?: string | null;
+        };
+        /** SshTestIn */
+        SshTestIn: {
+            /**
+             * Host
+             * @default localhost
+             */
+            host?: string;
+            /**
+             * Port
+             * @default 3050
+             */
+            port?: number;
+            /** Server Id */
+            server_id?: string | null;
+            ssh: components["schemas"]["SshConfig"];
+            ssh_secret?: components["schemas"]["SshSecretIn"] | null;
         };
         /** StatisticsIn */
         StatisticsIn: {
@@ -8745,6 +8902,46 @@ export interface components {
             tags?: {
                 [key: string]: string | null;
             } | null;
+        };
+        /** ApplyIn */
+        fbadmin__api__import_connections__ApplyIn: {
+            /** Content */
+            content?: string | null;
+            /** Credentials */
+            credentials?: string | null;
+            /**
+             * Format
+             * @default auto
+             */
+            format?: string;
+            /**
+             * Include Passwords
+             * @default false
+             */
+            include_passwords?: boolean;
+            /** Path */
+            path?: string | null;
+            /** Servers */
+            servers?: number[] | null;
+        };
+        /** ImportIn */
+        fbadmin__api__import_connections__ImportIn: {
+            /** Content */
+            content?: string | null;
+            /** Credentials */
+            credentials?: string | null;
+            /**
+             * Format
+             * @default auto
+             */
+            format?: string;
+            /**
+             * Include Passwords
+             * @default false
+             */
+            include_passwords?: boolean;
+            /** Path */
+            path?: string | null;
         };
         /** BackupIn */
         fbadmin__api__kubernetes__BackupIn: {
@@ -12286,6 +12483,92 @@ export interface operations {
             };
         };
     };
+    apply_api_import_connections_apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["fbadmin__api__import_connections__ApplyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    local_api_import_connections_local_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    preview_api_import_connections_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["fbadmin__api__import_connections__ImportIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_jobs_api_jobs_get: {
         parameters: {
             query?: never;
@@ -13329,6 +13612,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mcp_get_api_mcp_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    mcp_post_api_mcp_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    mcp_delete_api_mcp_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
         };
@@ -14913,6 +15256,39 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_ssh_api_servers_ssh_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SshTestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

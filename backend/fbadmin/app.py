@@ -37,6 +37,12 @@ def _reaper(stop: threading.Event) -> None:
             get_state().manager.reap_idle(settings.session_idle_timeout)
         except Exception:
             pass
+        try:
+            from .sshtunnel import tunnels
+
+            tunnels.reap_idle(600)  # SSH tunnels without Firebird connections for 10 minutes
+        except Exception:
+            pass
 
 
 @asynccontextmanager
@@ -121,6 +127,12 @@ def create_app() -> FastAPI:
     @app.exception_handler(firebirdsql.Error)
     async def _fb(request: Request, exc: firebirdsql.Error):
         return JSONResponse(status_code=400, content={"detail": str(exc).strip(), "code": "firebird_error"})
+
+    from .sshtunnel import SshTunnelError
+
+    @app.exception_handler(SshTunnelError)
+    async def _ssh(request: Request, exc: SshTunnelError):
+        return JSONResponse(status_code=502, content={"detail": str(exc), "code": "ssh_error"})
 
     @app.exception_handler(OSError)
     async def _os(request: Request, exc: OSError):

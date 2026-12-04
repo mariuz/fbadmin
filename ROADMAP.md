@@ -12,7 +12,7 @@ scope.
 
 **Status:** milestones 0.1 to 2.0, the engineering backlog and the phone and tablet layout are
 implemented and verified in CI against real services, Firebird 6 against its newest 6.0 build (the
-switch to the 6.0 final image is the last item, under Ongoing). Milestone 2.2 is done and 2.3 lacks only push notifications; milestones 2.4 and 2.5 are done; milestones 2.1, 2.6 and 3.0 below are planned. The current release is **2.4.1** ([release notes](docs/release-notes/v2.4.1.md)): on
+switch to the 6.0 final image is the last item, under Ongoing). Milestone 2.2 is done and 2.3 lacks only push notifications; milestones 2.4 and 2.5 are done; milestones 2.1, 2.6, 2.7, 2.8 and 3.0 below are planned. The current release is **2.4.1** ([release notes](docs/release-notes/v2.4.1.md)): on
 [PyPI](https://pypi.org/project/firebird-admin/) (`pip install firebird-admin`), on
 [GitHub Releases](https://github.com/mariuz/fbadmin/releases) with desktop installers for Windows,
 macOS and Linux, as a Docker image, and documented at https://mariuz.github.io/fbadmin/.
@@ -318,6 +318,17 @@ Also fixed in this milestone:
 - ⬜ **Readiness endpoint:** `/api/health/ready` also checks fbadmin's own storage and that the scheduler is alive (Kubernetes probes, load balancers, the Windows service)
 - ⬜ **Screenshot check in CI:** a weekly job regenerates the documentation screenshots (`E2E_SHOTS`) and opens a pull request when they changed
 - ⬜ **Concurrency stress test for the native driver:** disconnect, cancel and drop while fetching, in a loop, to catch use-after-free crashes early
+
+## Milestone 2.8 — Reach and integrations ⬜
+
+- ✅ **SSH tunnel per server:** reach a Firebird server whose port is only open to its own host, or behind a bastion, with a password, a private key or the SSH agent (desktop mode); the host key is pinned at the first connection and checked afterwards; secrets are stored like Firebird passwords (vault, per user for shared servers); both drivers, the services API and the command-line tool go through it ([docs/CONNECTIONS.md](docs/CONNECTIONS.md#ssh-tunnels))
+- ✅ **MCP server:** AI assistants list servers and objects, read DDL and plans and run SQL through fbadmin: `POST /api/mcp` (Streamable HTTP, API token in server mode) and `fbadmin mcp` (stdio, local or forwarding to a server); every tool call goes through the REST API with the caller's permissions, hidden objects and audit log; SQL runs in a read-only transaction unless `FBADMIN_MCP_WRITES=1` ([docs/MCP.md](docs/MCP.md))
+- ✅ **Import connections from other tools:** FlameRobin `fr_databases.conf` and DBeaver `data-sources.json` (found automatically in desktop mode), grouped into servers per host, port and user, merged with servers already registered; passwords only where the tool stores them readably, and only if the user asks ([docs/CONNECTIONS.md](docs/CONNECTIONS.md#import-connections-from-flamerobin-and-dbeaver))
+- ⬜ **Import from IBExpert:** its registrations live in its embedded "IBExpert User" database, whose layout is undocumented; needs a sample database or IBExpert's export format
+- ⬜ **Pivot view in the result grid:** group and cross-tabulate a result in the browser, next to the charts
+- ⬜ **Schema lint:** rules such as a table without a primary key, a foreign key without an index, `CHAR` where `VARCHAR` fits, names that become reserved words in a newer Firebird; shown per object and in the check-up
+- ⬜ **Point-in-time restore helper:** build the nbackup level chain from stored backups and restore to a chosen point, as a wizard
+- ⬜ **VS Code extension:** a thin client to an fbadmin server: object tree, run the selection, open DDL in the editor
 
 ## Milestone 3.0 — Teams and distribution ⬜
 

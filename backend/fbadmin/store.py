@@ -14,6 +14,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
+from .sshtunnel import SshConfig, parse_secret
+
 
 def _configured_password(server_id: str) -> str | None:
     """Password of a server from FBADMIN_SERVERS_FILE (read from its environment variable)."""
@@ -51,11 +53,16 @@ class ServerEntry(BaseModel):
     group: str = "Servers"
     # local database files opened by the embedded engine in this process (see embedded.py)
     embedded: bool = False
+    # SSH tunnel to the Firebird port (sshtunnel.py); host/port above are as seen from the SSH host
+    ssh: SshConfig | None = None
+    # its password / private key / passphrase as JSON (an encrypted token in a vault)
+    ssh_secret: str | None = None
     databases: list[DatabaseEntry] = Field(default_factory=list)
 
     def public(self) -> dict:
-        data = self.model_dump(exclude={"password"})
+        data = self.model_dump(exclude={"password", "ssh_secret"})
         data["has_password"] = bool(self.password)
+        data["has_ssh_secret"] = bool(self.ssh_secret)
         return data
 
 
@@ -112,12 +119,18 @@ class ServerStore:
         with self._lock:
             srv = self.get(server_id)
             data = srv.model_dump()
+            old_ssh = srv.ssh
             for k, v in changes.items():
                 if k == "password" and v in (None, ""):
                     continue  # keep existing password unless a new one is given
                 if k in data and k not in ("id", "databases"):
                     data[k] = v
             new = ServerEntry(**data)
+            if new.ssh is None:
+                new.ssh_secret = None
+            elif old_ssh is not None and (new.ssh.host, new.ssh.port) != (old_ssh.host, old_ssh.port) \
+                    and not (isinstance(changes.get("ssh"), dict) and changes["ssh"].get("host_key")):
+                new.ssh.host_key = ""  # another SSH host: pin its key again
             self._servers[server_id] = new
             self._save()
             return new
@@ -136,6 +149,18 @@ class ServerStore:
 
                 return EMBEDDED_PASSWORD
             return srv.password or self._session_passwords.get(server_id) or _configured_password(server_id)
+
+    def ssh_secret_for(self, server_id: str) -> dict:
+        with self._lock:
+            return parse_secret(self.get(server_id).ssh_secret)
+
+    def pin_ssh_host_key(self, server_id: str, host_key: str) -> None:
+        """Store the SSH host key seen at the first connection (trust on first use)."""
+        with self._lock:
+            srv = self._servers.get(server_id)
+            if srv is not None and srv.ssh is not None and not srv.ssh.host_key:
+                srv.ssh.host_key = host_key
+                self._save()
 
     def remember_password(self, server_id: str, password: str) -> None:
         with self._lock:

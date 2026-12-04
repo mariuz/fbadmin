@@ -37,3 +37,4 @@ import "./comments";
 import "./fleet";
 import "./unused-indices";
 import "./windows";
+import "./import-connections";

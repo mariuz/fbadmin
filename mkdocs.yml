@@ -97,11 +97,13 @@ nav:
   - Administration:
       - Overview: admin/index.md
       - Configuration: admin/configuration.md
+      - Connecting to servers (SSH tunnels, import): CONNECTIONS.md
       - Database drivers (pure Python and native): DRIVERS.md
       - Deployment (Docker, Kubernetes): admin/deployment.md
       - Running as a service (Windows Server, Linux): admin/service.md
       - Kubernetes operator clusters: KUBERNETES.md
       - Command-line tool: CLI.md
+      - MCP server for AI assistants: MCP.md
       - Local databases (embedded engine): EMBEDDED.md
       - Security and server mode: SECURITY.md
       - Two-factor sign-in, API tokens and permissions: PERMISSIONS.md

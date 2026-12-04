@@ -26,6 +26,7 @@ fbadmin-desktop [--port PORT] [--browser] [--log-level LEVEL]
 | `FBADMIN_ADMIN_FILE` | | Server mode: a one-time file with the first administrator (`username=`, `password=` lines), deleted once an account exists ([Security](../SECURITY.md)) |
 | `FBADMIN_SHUTDOWN_TIMEOUT` | `10` | Seconds a stop (SIGTERM, Ctrl+C, service stop) waits for running requests |
 | `FBADMIN_MAX_ROWS` | `1000` | Default row limit per query result |
+| `FBADMIN_MCP_WRITES` | `0` | `1`: the MCP tool `run_sql` may commit changes when the assistant asks for `read_only: false` (otherwise MCP SQL is always read-only; [MCP](../MCP.md)) |
 | `FBADMIN_SESSION_IDLE_TIMEOUT` | `3600` | Seconds before an idle Query Tool connection is closed |
 | `FBADMIN_LOG_LEVEL` | `info` | Same as `--log-level` |
 | `FBADMIN_LOG_FORMAT` | `text` | `json` for structured logs (same as `--log-format`) |

@@ -30,7 +30,21 @@ export interface Server {
   connected: boolean;
   /** The user disconnected it (issue #9): used again only after Connect. */
   disconnected?: boolean;
+  /** SSH tunnel to the Firebird port (features/ssh); host and port are then as seen from the SSH host. */
+  ssh?: SshConfig | null;
+  /** This user has SSH credentials stored for the tunnel (never returned). */
+  has_ssh_secret?: boolean;
   databases: DatabaseEntry[];
+}
+
+export interface SshConfig {
+  enabled: boolean;
+  host: string;
+  port: number;
+  user: string;
+  auth: "password" | "key" | "agent";
+  /** "SHA256:..." fingerprint; empty until the first connection pins it. */
+  host_key: string;
 }
 
 export type NodeKind = "server" | "database" | "folder" | "object" | "column";

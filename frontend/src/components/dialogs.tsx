@@ -4,6 +4,7 @@ import { errMsg, keys, useApp } from "../context";
 import type { DatabaseEntry, Server } from "../types";
 import { Modal } from "./Modal";
 import { canShareServers } from "../features/security/state";
+import { SshFields, initialSsh, sshBody } from "../features/ssh";
 import { t } from "../i18n";
 
 function useSubmit() {
@@ -46,13 +47,14 @@ export function ServerDialog(props: { server?: Server }) {
     shared: s?.shared ?? false,
     database: "",
   });
+  const [ssh, setSsh] = useState(() => initialSsh(s));
   const set = (k: string, v: unknown) => setF((o) => ({ ...o, [k]: v }));
   const { busy, error, run } = useSubmit();
   const close = () => app.showDialog(null);
   const submit = () =>
     run(async () => {
       const { database: _firstDb, ...fields } = f;
-      const body = { ...fields, name: f.name || f.host, role: f.role || null, auth_plugin: f.auth_plugin || null };
+      const body = { ...fields, name: f.name || f.host, role: f.role || null, auth_plugin: f.auth_plugin || null, ...sshBody(ssh, s) };
       if (s) {
         await api.updateServer(s.id, body);
         app.invalidate(keys.server(s.id));
@@ -88,6 +90,7 @@ export function ServerDialog(props: { server?: Server }) {
         <input className="text" value={f.host} onChange={(e) => set("host", e.target.value)} />
         <label className="l">{t("Port")}</label>
         <input className="text" type="number" value={f.port} onChange={(e) => set("port", Number(e.target.value))} />
+        <SshFields state={ssh} onChange={setSsh} server={s} target={{ host: f.host, port: f.port }} />
         <label className="l">{t("User")}</label>
         <input className="text" value={f.user} onChange={(e) => set("user", e.target.value)} />
         <label className="l">{t("Password")}</label>

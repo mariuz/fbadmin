@@ -13,7 +13,7 @@ import sys
 from .. import __version__
 from .common import USAGE, CliError, Out, add_connection_options, add_output_options, clean_error
 
-COMMANDS = ("backup", "restore", "extract", "diff", "sql", "check", "servers", "backup-decrypt", "backup-key", "migrate")
+COMMANDS = ("backup", "restore", "extract", "diff", "sql", "check", "servers", "backup-decrypt", "backup-key", "migrate", "mcp")
 
 EXIT_CODES = """exit codes:
   0  success
@@ -25,7 +25,7 @@ EXIT_CODES = """exit codes:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    from . import backup, crypt, migrate, misc, remote, schema
+    from . import backup, crypt, mcp, migrate, misc, remote, schema
 
     conn = argparse.ArgumentParser(add_help=False)
     add_connection_options(conn)
@@ -46,6 +46,7 @@ def build_parser() -> argparse.ArgumentParser:
     misc.add_parsers(sub, common)
     crypt.add_parsers(sub, common)
     migrate.add_parsers(sub, common)
+    mcp.add_parsers(sub, [])  # stdout is the protocol: no output options
     for name, sp in sub.choices.items():
         if name != "serve":
             sp.formatter_class = argparse.RawDescriptionHelpFormatter
@@ -64,7 +65,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         from . import remote
 
-        if remote.url_from(args) and args.cmd != "serve":
+        if remote.url_from(args) and args.cmd not in ("serve", "mcp"):  # mcp forwards by itself
             return int(remote.run(args, out) or 0)
         return int(args.func(args, out) or 0)
     except CliError as exc:

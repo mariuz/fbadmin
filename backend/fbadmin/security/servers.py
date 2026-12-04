@@ -22,10 +22,16 @@ from typing import Any
 
 from ..connections import ConnectionManager
 from ..jobs import JobManager
+from ..sshtunnel import parse_secret
 from ..store import DatabaseEntry, ServerEntry, ServerStore, _configured_password
 from .crypto import decrypt, encrypt, is_token
 from .errors import AccessDenied, LoginRequired, MasterPasswordRequired
 from .sessions import Principal, current_principal
+
+
+def _ssh_key(server_id: str) -> str:
+    """Key of a user's SSH secret for a shared server in their ``shared_passwords``."""
+    return "ssh:" + server_id
 
 
 def _require_admin(p: Principal, what: str = "Shared servers are managed by fbadmin administrators") -> None:
@@ -64,6 +70,8 @@ class EncryptedServerStore(ServerStore):
         for srv in self._servers.values():
             if srv.save_password and srv.password:
                 srv.password = self._protect(srv.password, srv.id)
+            if srv.ssh_secret:
+                srv.ssh_secret = self._protect(srv.ssh_secret, srv.id + ":ssh")
             data = srv.model_dump()
             if not srv.save_password:
                 data["password"] = None
@@ -89,6 +97,7 @@ class EncryptedServerStore(ServerStore):
 
     def plaintext_count(self) -> int:
         n = sum(1 for s in self._servers.values() if s.save_password and s.password and not is_token(s.password))
+        n += sum(1 for s in self._servers.values() if s.ssh_secret and not is_token(s.ssh_secret))
         return n + sum(1 for v in self.shared_passwords.values() if not is_token(v))
 
     def unlock(self, key: bytes) -> None:
@@ -119,6 +128,8 @@ class EncryptedServerStore(ServerStore):
             for srv in self._servers.values():
                 if is_token(srv.password):
                     srv.password = decrypt(self.key, srv.password, srv.id)  # type: ignore[arg-type]
+                if is_token(srv.ssh_secret):
+                    srv.ssh_secret = decrypt(self.key, srv.ssh_secret, srv.id + ":ssh")  # type: ignore[arg-type]
             for sid, v in list(self.shared_passwords.items()):
                 if is_token(v):
                     self.shared_passwords[sid] = decrypt(self.key, v, "shared:" + sid)  # type: ignore[arg-type]
@@ -133,6 +144,9 @@ class EncryptedServerStore(ServerStore):
             for srv in self._servers.values():
                 if is_token(srv.password):
                     srv.password = None
+                    n += 1
+                if is_token(srv.ssh_secret):
+                    srv.ssh_secret = None
                     n += 1
             for sid in [k for k, v in self.shared_passwords.items() if is_token(v)]:
                 self.shared_passwords.pop(sid)
@@ -155,6 +169,7 @@ class EncryptedServerStore(ServerStore):
     # --- overrides -----------------------------------------------------
     def add(self, srv: ServerEntry) -> ServerEntry:
         self._check_can_save(srv.password, srv.save_password)
+        self._check_can_save(srv.ssh_secret, True)
         return super().add(srv)
 
     def update(self, server_id: str, changes: dict) -> ServerEntry:
@@ -162,7 +177,15 @@ class EncryptedServerStore(ServerStore):
             srv = self.get(server_id)
             save = changes.get("save_password", srv.save_password)
             self._check_can_save(changes.get("password"), bool(save))
+            self._check_can_save(changes.get("ssh_secret"), True)
             return super().update(server_id, changes)
+
+    def ssh_secret_for(self, server_id: str) -> dict:
+        with self._lock:
+            value = self.get(server_id).ssh_secret
+            if is_token(value) and self.key is None:
+                raise MasterPasswordRequired(server_id)
+            return parse_secret(self._reveal(value, server_id + ":ssh"))
 
     def password_for(self, server_id: str) -> str | None:
         with self._lock:
@@ -213,7 +236,7 @@ class EncryptedServerStore(ServerStore):
 class UserScopedStore:
     """Same interface as ServerStore, scoped to the fbadmin user of the current request."""
 
-    PASSWORD_KEYS = ("password", "save_password")
+    PASSWORD_KEYS = ("password", "save_password", "ssh_secret")
 
     def __init__(self, data_dir: Path):
         self.data_dir = data_dir
@@ -267,9 +290,11 @@ class UserScopedStore:
             return self.user_store().add(srv)
         _require_admin(p)
         pw, save = srv.password, srv.save_password
-        entry = srv.model_copy(update={"password": None})
+        entry = srv.model_copy(update={"password": None, "ssh_secret": None})
         if pw:
             self.user_store().set_shared_password(entry.id, pw, save)
+        if srv.ssh_secret:
+            self.user_store().set_shared_password(_ssh_key(entry.id), srv.ssh_secret, True)
         return self.shared.add(entry)
 
     def update(self, server_id: str, changes: dict) -> ServerEntry:
@@ -281,13 +306,16 @@ class UserScopedStore:
                 srv = own.get(server_id)
                 pw = changes.get("password") or own.password_for(server_id)
                 save = changes.get("save_password", srv.save_password)
+                ssh_secret = changes.get("ssh_secret") or own._reveal(srv.ssh_secret, server_id + ":ssh")
                 data = srv.model_dump()
                 data.update({k: v for k, v in changes.items() if k in data and k not in ("id", "databases")})
-                data.update(shared=True, password=None)
+                data.update(shared=True, password=None, ssh_secret=None)
                 own.remove(server_id)
                 new = self.shared.add(ServerEntry(**data))
                 if pw:
                     own.set_shared_password(server_id, pw, bool(save))
+                if ssh_secret and new.ssh is not None:
+                    own.set_shared_password(_ssh_key(server_id), ssh_secret, True)
                 return new
             return own.update(server_id, changes)
         srv = self.shared.get(server_id)
@@ -298,6 +326,8 @@ class UserScopedStore:
                 st.set_shared_password(server_id, changes["password"], bool(save))
             elif "save_password" in changes and not save:
                 st.set_shared_password(server_id, None, False)
+            if "ssh_secret" in changes:  # this user's own SSH credentials for the shared server
+                st.set_shared_password(_ssh_key(server_id), changes["ssh_secret"], bool(changes["ssh_secret"]))
         other = {k: v for k, v in changes.items() if k not in self.PASSWORD_KEYS and getattr(srv, k, v) != v}
         if not other:
             return srv
@@ -305,7 +335,8 @@ class UserScopedStore:
         if other.get("shared") is False:
             data = srv.model_dump()
             data.update({k: v for k, v in other.items() if k in data and k not in ("id", "databases")})
-            data.update(shared=False, password=None)
+            data.update(shared=False, password=None,
+                        ssh_secret=st.shared_password_for(_ssh_key(server_id)) if srv.ssh else None)
             self.shared.remove(server_id)
             return st.add(ServerEntry(**data))
         return self.shared.update(server_id, other)
@@ -329,6 +360,21 @@ class UserScopedStore:
 
     def needs_unlock(self, server_id: str) -> bool:
         return self.user_store().needs_unlock(server_id)
+
+    def ssh_secret_for(self, server_id: str) -> dict:
+        own = self._own(server_id)
+        if own:
+            return own.ssh_secret_for(server_id)
+        self.shared.get(server_id)  # KeyError if unknown
+        st = self.user_store()
+        key = _ssh_key(server_id)
+        if is_token(st.shared_passwords.get(key)) and st.locked and key not in st._shared_session:
+            raise MasterPasswordRequired(server_id)
+        return parse_secret(st.shared_password_for(key))
+
+    def pin_ssh_host_key(self, server_id: str, host_key: str) -> None:
+        own = self._own(server_id)
+        (own or self.shared).pin_ssh_host_key(server_id, host_key)
 
     def remember_password(self, server_id: str, password: str) -> None:
         own = self._own(server_id)

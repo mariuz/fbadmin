@@ -8,10 +8,20 @@ from pydantic import BaseModel
 from .. import connstate, jobs
 from ..connections import connect
 from ..metadata.types import quote_ident
+from ..sshtunnel import SshConfig, SshTunnelError, dump_secret, tunnels
+from ..sshtunnel import test as ssh_test
 from ..store import DatabaseEntry, ServerEntry
 from .deps import get_state
 
 router = APIRouter(prefix="/api/servers", tags=["servers"])
+
+
+class SshSecretIn(BaseModel):
+    """SSH password, private key text and passphrase; never returned by the API."""
+
+    password: str | None = None
+    key: str | None = None
+    passphrase: str | None = None
 
 
 class ServerIn(BaseModel):
@@ -29,6 +39,8 @@ class ServerIn(BaseModel):
     read_only: bool = False
     shared: bool = False
     group: str = "Servers"
+    ssh: SshConfig | None = None
+    ssh_secret: SshSecretIn | None = None
 
 
 class ServerUpdate(BaseModel):
@@ -46,6 +58,17 @@ class ServerUpdate(BaseModel):
     read_only: bool | None = None
     shared: bool | None = None
     group: str | None = None
+    ssh: SshConfig | None = None
+    # only the fields given are changed; send {} to keep, null with ssh: null to remove the tunnel
+    ssh_secret: SshSecretIn | None = None
+
+
+class SshTestIn(BaseModel):
+    host: str = "localhost"
+    port: int = 3050
+    ssh: SshConfig
+    ssh_secret: SshSecretIn | None = None
+    server_id: str | None = None  # an existing server: its stored secret fills in what is not given
 
 
 class ConnectIn(BaseModel):
@@ -90,7 +113,25 @@ def _server_view(srv: ServerEntry) -> dict:
         d["connected"] = st.manager.is_connected(srv.id, d["id"])
         d["disconnected"] = not connstate.is_connected(srv.id, d["id"])
     data["password_known"] = bool(st.store.password_for(srv.id))
+    if srv.ssh is not None:
+        try:  # this user's SSH credentials (per user for shared servers)
+            data["has_ssh_secret"] = bool(st.store.ssh_secret_for(srv.id))
+        except Exception:  # noqa: BLE001 - locked vault: they exist
+            data["has_ssh_secret"] = True
     return data
+
+
+def _merged_secret(server_id: str | None, given: SshSecretIn | None) -> dict:
+    """The stored SSH secret of ``server_id`` with the fields given in this request replaced."""
+    st = get_state()
+    old: dict = {}
+    if server_id:
+        try:
+            old = st.store.ssh_secret_for(server_id)
+        except KeyError:
+            old = {}
+    new = {k: v for k, v in (given.model_dump() if given else {}).items() if v}
+    return {**old, **new}
 
 
 @router.get("")
@@ -100,7 +141,9 @@ def list_servers():
 
 @router.post("", status_code=201)
 def add_server(body: ServerIn):
-    srv = get_state().store.add(ServerEntry(**body.model_dump()))
+    data = body.model_dump(exclude={"ssh_secret"})
+    data["ssh_secret"] = dump_secret(_merged_secret(None, body.ssh_secret)) if body.ssh else None
+    srv = get_state().store.add(ServerEntry(**data))
     connstate.connect(srv.id)  # just registered: connected
     return _server_view(srv)
 
@@ -114,8 +157,28 @@ def get_server(server_id: str):
 def update_server(server_id: str, body: ServerUpdate):
     st = get_state()
     st.manager.disconnect(server_id)
-    srv = st.store.update(server_id, body.model_dump(exclude_unset=True))
+    changes = body.model_dump(exclude_unset=True, exclude={"ssh_secret"})
+    if "ssh_secret" in body.model_fields_set:
+        given = body.ssh_secret
+        if given is None:
+            changes["ssh_secret"] = None
+        elif any(given.model_dump().values()):
+            changes["ssh_secret"] = dump_secret(_merged_secret(server_id, given))
+    if {"ssh", "host", "port"} & changes.keys():
+        tunnels.close(server_id)
+    srv = st.store.update(server_id, changes)
     return _server_view(srv)
+
+
+@router.post("/ssh-test")
+def test_ssh(body: SshTestIn):
+    """Open the SSH connection and a channel to the Firebird port; returns the host key fingerprint."""
+    if body.server_id:
+        get_state().store.get(body.server_id)  # KeyError (404) if not visible to this user
+    try:
+        return ssh_test(body.ssh, _merged_secret(body.server_id, body.ssh_secret), body.host, body.port)
+    except SshTunnelError as exc:
+        return {"host_key": None, "firebird_reachable": False, "error": str(exc)}
 
 
 @router.delete("/{server_id}", status_code=204)
@@ -123,6 +186,7 @@ def delete_server(server_id: str):
     st = get_state()
     st.manager.disconnect(server_id)
     st.store.remove(server_id)
+    tunnels.close(server_id)
 
 
 @router.post("/{server_id}/connect")
