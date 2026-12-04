@@ -190,6 +190,7 @@ def _all_findings():
                    locks={"waiting": [w]}, indices=ix, gstat=stats, history=hist, config={"ServerMode": mode})
         f["forecast"] = {"findings": [{"key": "seq:S", "severity": "critical", "title": "Sequence S feeding T.ID"},
                                       {"key": "size", "severity": "warning", "title": "Space budget"}]}
+        f["lint"] = {"counts": {"warning": 2, "info": 1}, "by_rule": {"no_primary_key": 2, "char_column": 1}}
         f["database"].update(sweep_interval=sweep, backup_state=state, page_reads=30_000, page_fetches=100_000,
                              record_waits=5000, record_conflicts=500)
         out += C.analyze(f)
@@ -204,7 +205,8 @@ def test_ui_has_every_message():
     found = _all_findings()
     for f in found:
         used |= {f["title"], f["advice"]} | {a["label"] for a in f["actions"]} | {a["confirm"] for a in f["actions"] if a["confirm"]}
-        used |= {e["label"] for e in f["evidence"] if e["label"] in ("Held by", "Cache", "Database", "Reads / fetches")}
+        used |= {e["label"] for e in f["evidence"] if e["label"] in ("Held by", "Cache", "Database", "Reads / fetches")
+                 or f["code"] == "schema_lint"}
         used.add(f["params"].get("when", "in the last hour"))
     assert set(C.WEIGHT) == {f["code"] for f in found}
     assert not used - ui_keys, sorted(used - ui_keys)
