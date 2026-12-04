@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # run by hand on a release branch (a patch release cut from an earlier commit)
+  workflow_dispatch:
 
 jobs:
   backend:

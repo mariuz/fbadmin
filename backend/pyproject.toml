@@ -24,6 +24,10 @@ classifiers = [
 ]
 dependencies = [
   "fastapi>=0.110",
+  # FastAPI 0.165 calls opentelemetry's logs get_logger() with positional arguments, which
+  # opentelemetry-api 1.46 made keyword-only: every request failed with a TypeError (500).
+  # Older FastAPI versions do not use opentelemetry, so the cap does nothing for them.
+  "opentelemetry-api<1.46",
   "uvicorn[standard]>=0.27",
   "pydantic>=2.5",
   "firebirdsql>=1.5.1",
