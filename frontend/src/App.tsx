@@ -16,6 +16,7 @@ import { getAppEffects, getObjectTabs, getTabKind, getTopbarItems } from "./regi
 import { setPrefs, usePrefs } from "./prefs";
 import { currentLanguage, N_, t } from "./i18n";
 import { PreferencesDialog } from "./components/Preferences";
+import { ImportButton } from "./features/import-connections";
 import { Flame, IconActivity, IconMoon, IconPlus, IconRefresh, IconSun, IconTable, IconTerminal, IconX } from "./components/Icons";
 import { currentLayout, useLayout } from "./features/mobile/responsive";
 import { TopbarOverflow, useNavDrawer } from "./features/mobile/Shell";
@@ -370,6 +371,7 @@ export default function App() {
               <span className="grow">{t("Object Explorer")}</span>
               <button className="btn icon small" title={t("Reload servers")} onClick={() => reloadServers()}><IconRefresh size={13} /></button>
               <button className="btn icon small" title={t("Register server")} onClick={() => setDialog(<ServerDialog />)}><IconPlus size={13} /></button>
+              <ImportButton app={app} />
               {nav.phone && <button className="btn icon small" title={t("Close")} aria-label={t("Close")} onClick={nav.closeDrawer}><IconX size={13} /></button>}
             </div>
             <Tree />

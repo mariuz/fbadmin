@@ -7,7 +7,6 @@ import { request } from "../../api";
 import { errMsg, useApp, type AppApi } from "../../context";
 import { Modal } from "../../components/Modal";
 import { IconUpload } from "../../components/Icons";
-import { registerTopbar } from "../../registry";
 import { t } from "../../i18n";
 
 interface LocalFile { format: "flamerobin" | "dbeaver"; path: string; credentials?: string }
@@ -157,15 +156,15 @@ function ImportDialog() {
   );
 }
 
+/** The import button at the top of the Object Explorer (next to Register server; also in the phone drawer).
+ * Not in the topbar: the desktop topbar is full at 1280 px. */
+export function ImportButton({ app }: { app: AppApi }) {
+  return (
+    <button className="btn icon small" title={t("Import connections from FlameRobin or DBeaver")}
+      aria-label={t("Import connections from FlameRobin or DBeaver")} onClick={() => openImportDialog(app)}><IconUpload size={13} /></button>
+  );
+}
+
 export function openImportDialog(app: AppApi) {
   app.showDialog(<ImportDialog />);
 }
-
-registerTopbar({
-  id: "import-connections",
-  render: (app) => (
-    <button className="tb" title={t("Import connections from FlameRobin or DBeaver")} onClick={() => openImportDialog(app)}>
-      <IconUpload /> {t("Import")}
-    </button>
-  ),
-});

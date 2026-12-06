@@ -45,7 +45,7 @@ server, as without a tunnel.
 
 ## Import connections from FlameRobin and DBeaver
 
-**Import** in the toolbar reads the servers and databases you registered in another tool:
+The **Import** button (⤒) at the top of the Object Explorer, next to **Register server**, reads the servers and databases you registered in another tool:
 
 | Tool | File | Where it is |
 |---|---|---|
