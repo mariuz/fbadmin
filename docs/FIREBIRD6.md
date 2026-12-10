@@ -81,6 +81,11 @@ them were checked again on build 6.0.0.2524, and all still apply.
   ("violation of FOREIGN KEY constraint \"***unknown***\""), until the database is closed by every
   attachment. [Anonymised copies](ANONYMISED_COPIES.md) that mask a key column referenced by a
   foreign key fail on Firebird 6 snapshots for now; copies without masked key columns work.
+- Since build 6.0.0.2561 (December 2026), a *temporary* BLOB (a computed value such as
+  `cast('x' as blob)`, or a BLOB output of a procedure or `EXECUTE BLOCK`) cannot be read with the
+  pure Python driver, firebirdsql 1.5.1: "invalid BLOB ID". Stored BLOBs (table columns, object
+  sources) read fine, and the native driver reads both. Use the native driver (driver setting
+  `auto` or `native`, [docs/DRIVERS.md](DRIVERS.md)) against these builds.
 
 No new data types have shipped in the snapshots yet. The field types in `RDB$TYPES` match
 Firebird 5.

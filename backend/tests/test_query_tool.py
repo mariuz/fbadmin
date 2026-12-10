@@ -136,7 +136,7 @@ def test_completion(client, database):
 
 def test_execute_block_with_input_parameters(qs):
     """Issue #18: an EXECUTE BLOCK's input list takes :name parameters; values arrive as text (boolean, integer)."""
-    client, q, _, _ = qs
+    client, q, _, (sid, dbid) = qs
     sql = """execute block (
     XTERM  varchar( 200) = :SEARCH_TERM,
     XUPPER boolean = :MAKE_UPPER,
@@ -158,6 +158,10 @@ end"""
     assert client.post("/api/query/params", json={"sql": sql}).json()["params"] == ["SEARCH_TERM", "MAKE_UPPER", "TIMES"]
     r = client.post(q + "/execute", json={"sql": sql, "params": {"SEARCH_TERM": "abc", "MAKE_UPPER": "true", "TIMES": "3"}}).json()
     res = r["results"][0]
+    if res.get("message") == "invalid BLOB ID":
+        version = client.post(f"/api/servers/{sid}/databases/{dbid}/connect").json()["engine_version"]
+        if version.startswith("6"):
+            pytest.xfail("Firebird 6 snapshot: temporary BLOBs cannot be read with firebirdsql (docs/FIREBIRD6.md)")
     assert res.get("error") is None, res
     assert [row[:2] for row in res["rows"]] == [["ABC", 1], ["ABC", 2], ["ABC", 3]]
     r = client.post(q + "/execute", json={"sql": sql, "params": {"SEARCH_TERM": "abc"}}).json()
