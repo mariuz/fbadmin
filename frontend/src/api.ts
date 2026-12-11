@@ -72,9 +72,11 @@ function schemaHeaders(path: string, body: unknown): Record<string, string> {
 }
 
 // --- security (server mode): CSRF token header and handlers for auth errors -------------
-/** Error code (e.g. "auth_required", "master_password_required") -> handler; true = retry the request. */
-const errorHandlers: Record<string, () => Promise<boolean>> = {};
-export function setErrorHandler(code: string, fn: () => Promise<boolean>) {
+/** Error code (e.g. "auth_required", "master_password_required") -> handler, given the error body; true = retry
+ * the request, an object = retry it with these extra headers (e.g. the production guard's confirmation). */
+type ErrorHandler = (data: Record<string, any>) => Promise<boolean | Record<string, string>>;
+const errorHandlers: Record<string, ErrorHandler> = {};
+export function setErrorHandler(code: string, fn: ErrorHandler) {
   errorHandlers[code] = fn;
 }
 function csrfHeaders(method: string): Record<string, string> {
@@ -83,12 +85,13 @@ function csrfHeaders(method: string): Record<string, string> {
   return m ? { "X-CSRF-Token": decodeURIComponent(m[1]) } : {};
 }
 
-export async function request<T>(method: string, path: string, body?: unknown, retry = true): Promise<T> {
+export async function request<T>(method: string, path: string, body?: unknown, retry = true,
+  extraHeaders?: Record<string, string>): Promise<T> {
   const res = await fetch(path, {
     method,
     headers: {
       ...(body !== undefined ? { "Content-Type": "application/json" } : {}), ...csrfHeaders(method), ...schemaHeaders(path, body),
-      "X-Fbadmin-Client": "ui",
+      "X-Fbadmin-Client": "ui", ...extraHeaders,
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
@@ -102,8 +105,9 @@ export async function request<T>(method: string, path: string, body?: unknown, r
     if (res.status === 409 && data.code === "disconnected" && retry && disconnectedHandler && data.server_id) {
       if (await disconnectedHandler(data.server_id, data.database_id ?? null)) return request<T>(method, path, body, false);
     }
-    if (retry && data.code && errorHandlers[data.code] && (await errorHandlers[data.code]())) {
-      return request<T>(method, path, body, false);
+    if (retry && data.code && errorHandlers[data.code]) {
+      const again = await errorHandlers[data.code](data);
+      if (again) return request<T>(method, path, body, false, typeof again === "object" ? { ...extraHeaders, ...again } : extraHeaders);
     }
     const detail = typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail ?? data);
     throw new ApiError(res.status, detail || res.statusText, data.code);

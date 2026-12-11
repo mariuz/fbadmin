@@ -5795,6 +5795,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/servers/{server_id}/databases/{db_id}/tag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Tag
+         * @description Tag a database. Needs the 'admin' level on it (server mode).
+         */
+        put: operations["set_tag_api_servers__server_id__databases__db_id__tag_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/servers/{server_id}/databases/{db_id}/timeline": {
         parameters: {
             query?: never;
@@ -8559,6 +8579,16 @@ export interface components {
              * @default []
              */
             tables?: string[];
+        };
+        /** TagIn */
+        TagIn: {
+            /**
+             * Ddl Via Changes
+             * @default false
+             */
+            ddl_via_changes?: boolean;
+            /** Tag */
+            tag?: string | null;
         };
         /** Target */
         Target: {
@@ -21699,6 +21729,42 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DataChanges"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_tag_api_servers__server_id__databases__db_id__tag_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: string;
+                db_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagIn"];
             };
         };
         responses: {

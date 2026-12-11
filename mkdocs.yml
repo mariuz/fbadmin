@@ -107,6 +107,7 @@ nav:
       - VS Code extension: VSCODE.md
       - Local databases (embedded engine): EMBEDDED.md
       - Security and server mode: SECURITY.md
+      - Database tags and the production guard: PRODUCTION_GUARD.md
       - Two-factor sign-in, API tokens and permissions: PERMISSIONS.md
       - Maintenance: MAINTENANCE.md
       - Backup encryption and restore drills: BACKUP_ENCRYPTION_DRILLS.md

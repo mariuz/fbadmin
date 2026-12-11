@@ -9,6 +9,7 @@ import { ContextMenu, type MenuItem } from "./ContextMenu";
 import { buildMenu } from "./menus";
 import { getTreeNodes } from "../registry";
 import { t } from "../i18n";
+import { tagBadge, type TagBadge } from "../dbtag";
 import { useCoarsePointer, useLongPress } from "../features/mobile/responsive";
 import { affected, onDisconnected } from "../connstate";
 
@@ -22,6 +23,8 @@ export interface NodeSpec {
   load?: () => Promise<NodeSpec[]>;
   dim?: boolean;
   title?: string;
+  /** a small label after the name (a database's environment tag) */
+  badge?: TagBadge;
 }
 
 /** Expanded state of rows that a virtual list may unmount (key -> state). */
@@ -138,6 +141,7 @@ function TreeNode(props: {
         <span className="label">{spec.label}</span>
         {spec.count !== undefined && <span className="count">({spec.count})</span>}
         {spec.sub && <span className="sub">{spec.sub}</span>}
+        {spec.badge && <span className={spec.badge.cls} title={spec.badge.title}>{spec.badge.text}</span>}
         {coarse && selected && (
           // touch path to the context menu (keyboard users have Shift+F10 / the Menu key)
           <button type="button" className="tree-more" tabIndex={-1} aria-hidden="true" title={t("Actions")}
@@ -347,6 +351,7 @@ export function Tree() {
         key: keys.db(srv.id, d.id),
         label: d.name,
         title: d.path,
+        badge: tagBadge(d.tag),
         icon: IconDatabase,
         selection: { kind: "database", serverId: srv.id, dbId: d.id },
         load: async () => {

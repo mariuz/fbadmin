@@ -3,7 +3,7 @@
 // run against it: tree data, DDL, a script with results and an error position.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FbadminClient, FbadminError, errorLocation, type ScriptResult } from "../src/client.ts";
+import { FbadminClient, FbadminError, errorLocation, productionConfirm, type ScriptResult } from "../src/client.ts";
 import { cell, esc, renderResults } from "../src/results.ts";
 
 function fakeFetch(handler: (url: string, init: RequestInit) => { status: number; body?: unknown }) {
@@ -33,6 +33,26 @@ test("URL, token and errors", async () => {
   await assert.rejects(html.servers(), /is this an fbadmin server/);
   const down = new FbadminClient("http://x", undefined, (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch);
   await assert.rejects(down.servers(), /Cannot reach fbadmin at http:\/\/x: fetch failed/);
+});
+
+test("production guard: the refusal is readable and the confirmation is sent", async () => {
+  const refusal = { code: "production_confirm", detail: "sales is tagged production", database_id: "d1", database: "sales",
+    ddl: 0, dml: 1, statements: ["insert into t values (1)"] };
+  const { f, calls } = fakeFetch((_url, init) => {
+    const h = init.headers as Record<string, string>;
+    return h["X-Fbadmin-Confirm-Production"] === "d1"
+      ? { status: 200, body: { results: [], error: null, elapsed_ms: 1, transaction_open: false } }
+      : { status: 409, body: refusal };
+  });
+  const c = new FbadminClient("http://x", undefined, f);
+  const opts = { autocommit: true, maxRows: 10 };
+  let err: unknown;
+  await c.execute("s1", "insert into t values (1)", opts).catch((e) => { err = e; });
+  const pc = productionConfirm(err);
+  assert.deepEqual(pc, refusal);
+  assert.equal(productionConfirm(new FbadminError("x", 409, "disconnected", {})), null);
+  assert.equal((await c.execute("s1", "insert into t values (1)", { ...opts, confirmProduction: pc!.database_id })).error, null);
+  assert.equal(calls.length, 2);
 });
 
 test("sessions, schema header and encoding", async () => {

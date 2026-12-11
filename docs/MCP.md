@@ -21,7 +21,8 @@ Servers and databases can be given by id or by name.
 `INSERT`, `UPDATE`, `DELETE`, DDL and procedures that change data, and the transaction is rolled
 back. The assistant can ask for `read_only: false` only when fbadmin allows it
 (`FBADMIN_MCP_WRITES=1`, or `fbadmin mcp --allow-writes`); the statements are then committed, and
-your fbadmin permissions still apply. Statements time out after 60 seconds.
+your fbadmin permissions still apply. Statements time out after 60 seconds. Even then, databases tagged production ([production guard](PRODUCTION_GUARD.md)) refuse
+changes from the assistant: it cannot confirm them.
 
 **Same rules as the browser.** Each tool call runs through fbadmin's REST API with your credentials:
 servers and databases you cannot see are not listed, hidden objects stay hidden, read-only servers

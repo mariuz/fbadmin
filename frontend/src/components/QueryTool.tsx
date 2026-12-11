@@ -348,7 +348,9 @@ export function QueryTool(props: { serverId: string; dbId: string; schema?: stri
       if (!r.error && DDL_RE.test(q) && autocommit) app.invalidate(keys.db(props.serverId, props.dbId));
     } catch (e) {
       // refused by fbadmin's permissions: the change can still be proposed (change requests)
-      if ((e as { status?: number; code?: string })?.status === 403 && (e as { code?: string }).code === "permission_denied") setRefused(q);
+      // (also DDL on a production database that takes changes only through change requests)
+      const code = (e as { code?: string })?.code;
+      if ((e as { status?: number })?.status === 403 && (code === "permission_denied" || code === "production_ddl_change_request")) setRefused(q);
       setResult({ results: [], error: { message: errMsg(e), index: 0, line: 0, sql: q }, elapsed_ms: 0, transaction_open: txOpen });
       setPane("messages");
     } finally {

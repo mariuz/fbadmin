@@ -6,6 +6,10 @@ export interface DatabaseEntry {
   path: string;
   connected?: boolean;
   disconnected?: boolean;
+  /** environment tag (production guard): production | staging | test | development */
+  tag?: string | null;
+  /** production only: DDL only through approved change requests */
+  ddl_via_changes?: boolean;
 }
 
 export interface Server {

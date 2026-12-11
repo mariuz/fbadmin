@@ -85,6 +85,8 @@ def blocked_request(method: str, path: str) -> tuple[str | None, str]:
         return None, ""  # register an existing database
     if len(parts) == 2 and parts[0] == "databases" and method in ("PUT", "DELETE"):
         return None, ""  # edit/unregister a database entry
+    if len(parts) == 3 and parts[0] == "databases" and parts[2] == "tag" and method == "PUT":
+        return None, ""  # environment tag: fbadmin's registry only
     if parts and parts[-1] == "execute":
         return None, ""
     if method == "DELETE" and len(parts) >= 3 and parts[-2] == "statements" and "monitor" in parts:

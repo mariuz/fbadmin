@@ -32,6 +32,10 @@ class DatabaseEntry(BaseModel):
     id: str = Field(default_factory=_new_id)
     name: str
     path: str  # file path on the server or alias from databases.conf
+    # environment tag (production guard, security/prodguard.py): production | staging | test | development
+    tag: str | None = None
+    # production only: DDL is refused outside approved change requests
+    ddl_via_changes: bool = False
 
 
 class ServerEntry(BaseModel):
@@ -192,6 +196,14 @@ class ServerStore:
             for k in ("name", "path"):
                 if changes.get(k):
                     setattr(db, k, changes[k])
+            self._save()
+            return db
+
+    def set_database_tag(self, server_id: str, db_id: str, tag: str | None, ddl_via_changes: bool) -> DatabaseEntry:
+        with self._lock:
+            db = self.get_database(server_id, db_id)
+            db.tag = tag
+            db.ddl_via_changes = bool(ddl_via_changes and tag == "production")
             self._save()
             return db
 

@@ -6,7 +6,7 @@
  * `Authorization: Bearer`; with a token, fbadmin ignores cookies, so no CSRF token is involved.
  */
 
-export interface DatabaseInfo { id: string; name: string; path: string }
+export interface DatabaseInfo { id: string; name: string; path: string; tag?: string | null; ddl_via_changes?: boolean }
 export interface ServerInfo {
   id: string; name: string; host: string; port: number; user: string; group?: string | null;
   read_only?: boolean; databases: DatabaseInfo[];
@@ -37,11 +37,22 @@ export const OBJECT_TYPES: Array<{ type: string; label: string }> = [
 export class FbadminError extends Error {
   status: number;
   code?: string;
-  constructor(message: string, status: number, code?: string) {
+  /** the whole error body (e.g. the statements of a "production_confirm" refusal) */
+  data?: Record<string, any>;
+  constructor(message: string, status: number, code?: string, data?: Record<string, any>) {
     super(message);
     this.status = status;
     this.code = code;
+    this.data = data;
   }
+}
+
+/** A database tagged production refused a change until it is confirmed (fbadmin's production guard). */
+export interface ProductionConfirm { database_id: string; database: string; ddl: number; dml: number; statements: string[] }
+
+export function productionConfirm(e: unknown): ProductionConfirm | null {
+  return e instanceof FbadminError && e.status === 409 && e.code === "production_confirm" && e.data?.database_id
+    ? (e.data as ProductionConfirm) : null;
 }
 
 type Fetch = typeof fetch;
@@ -85,7 +96,7 @@ export class FbadminClient {
         : Array.isArray(data?.detail) ? data.detail.map((d: any) => d?.msg).filter(Boolean).join("; ")
         : text.slice(0, 200) || res.statusText;
       if (res.status === 401) msg += this.token ? " (check the API token)" : " (this fbadmin runs in server mode: set an API token with \"fbadmin: Set API token\")";
-      throw new FbadminError(msg, res.status, data?.code);
+      throw new FbadminError(msg, res.status, data?.code, data && typeof data === "object" ? data : undefined);
     }
     if (data === null && text) throw new FbadminError(`Unexpected answer from ${this.base}${path}: is this an fbadmin server?`, res.status);
     return data as T;
@@ -112,9 +123,11 @@ export class FbadminClient {
   async openSession(sid: string, dbid: string): Promise<string> {
     return (await this.request<{ session_id: string }>("POST", "/api/query/sessions", { server_id: sid, database_id: dbid })).session_id;
   }
-  execute(session: string, sql: string, opts: { autocommit: boolean; maxRows: number }) {
+  /** ``confirmProduction``: the database id, to run changes on a database tagged production (after asking). */
+  execute(session: string, sql: string, opts: { autocommit: boolean; maxRows: number; confirmProduction?: string }) {
     return this.request<ScriptResult>("POST", `/api/query/sessions/${encodeURIComponent(session)}/execute`,
-      { sql, autocommit: opts.autocommit, max_rows: opts.maxRows, keep_cursor: false }, 3_600_000);
+      { sql, autocommit: opts.autocommit, max_rows: opts.maxRows, keep_cursor: false }, 3_600_000,
+      opts.confirmProduction ? { "X-Fbadmin-Confirm-Production": opts.confirmProduction } : undefined);
   }
   commit(session: string) { return this.request<unknown>("POST", `/api/query/sessions/${encodeURIComponent(session)}/commit`); }
   rollback(session: string) { return this.request<unknown>("POST", `/api/query/sessions/${encodeURIComponent(session)}/rollback`); }

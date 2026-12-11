@@ -10,7 +10,8 @@
  * Everything goes through fbadmin's REST API, with fbadmin's permissions, read-only servers and audit.
  */
 import * as vscode from "vscode";
-import { FbadminClient, FbadminError, OBJECT_TYPES, errorLocation, type ScriptResult, type ServerInfo } from "./client";
+import { FbadminClient, FbadminError, OBJECT_TYPES, errorLocation, productionConfirm, type ProductionConfirm, type ScriptResult,
+  type ServerInfo } from "./client";
 import { renderResults } from "./results";
 
 const TOKEN_KEY = "fbadmin.apiToken";
@@ -20,7 +21,7 @@ interface Binding { sid: string; dbid: string; label: string }
 type Node =
   | { kind: "message"; text: string; detail?: string; command?: vscode.Command }
   | { kind: "server"; server: ServerInfo }
-  | { kind: "database"; server: ServerInfo; sid: string; dbid: string; name: string; path: string }
+  | { kind: "database"; server: ServerInfo; sid: string; dbid: string; name: string; path: string; tag?: string | null }
   | { kind: "folder"; sid: string; dbid: string; dbLabel: string; otype: string; label: string; count?: number }
   | { kind: "object"; sid: string; dbid: string; dbLabel: string; otype: string; name: string; schema?: string | null };
 
@@ -81,8 +82,10 @@ class Explorer implements vscode.TreeDataProvider<Node> {
       }
       case "database": {
         const it = new vscode.TreeItem(n.name, vscode.TreeItemCollapsibleState.Collapsed);
-        it.tooltip = n.path;
-        it.iconPath = new vscode.ThemeIcon("database");
+        it.tooltip = n.tag ? `${n.path} (${n.tag})` : n.path;
+        if (n.tag) it.description = n.tag === "production" ? "PROD" : n.tag;
+        it.iconPath = n.tag === "production"
+          ? new vscode.ThemeIcon("database", new vscode.ThemeColor("errorForeground")) : new vscode.ThemeIcon("database");
         it.contextValue = "database";
         return it;
       }
@@ -117,7 +120,7 @@ class Explorer implements vscode.TreeDataProvider<Node> {
         return this.servers.map((server) => ({ kind: "server", server }));
       }
       if (n.kind === "server") {
-        return n.server.databases.map((d) => ({ kind: "database", server: n.server, sid: n.server.id, dbid: d.id, name: d.name, path: d.path }));
+        return n.server.databases.map((d) => ({ kind: "database", server: n.server, sid: n.server.id, dbid: d.id, name: d.name, path: d.path, tag: d.tag }));
       }
       if (n.kind === "database") {
         const dbLabel = `${n.server.name} / ${n.name}`;
@@ -178,6 +181,23 @@ export interface FbadminApi {
   lastResult(): ScriptResult | null;
   binding(uri: vscode.Uri): Binding | undefined;
   ready: Promise<void>;
+}
+
+/** fbadmin's production guard: ask before running changes on a database tagged production (DDL: type its name). */
+async function confirmOnProduction(pc: ProductionConfirm): Promise<boolean> {
+  const what = pc.ddl && pc.dml ? "metadata and data" : pc.ddl ? "metadata" : "data";
+  const more = pc.ddl + pc.dml - pc.statements.length;
+  const run = `Run on ${pc.database}`;
+  const choice = await vscode.window.showWarningMessage(`${pc.database} is tagged production. Change its ${what}?`,
+    { modal: true, detail: pc.statements.join("\n") + (more > 0 ? `\n…and ${more} more` : "") }, run);
+  if (choice !== run) return false;
+  if (!pc.ddl) return true;
+  const typed = await vscode.window.showInputBox({
+    title: `Change the metadata of ${pc.database} (production)`, prompt: "Type the database name to confirm",
+    placeHolder: pc.database, ignoreFocusOut: true,
+    validateInput: (v) => (v.trim() === pc.database ? null : `Type ${pc.database}`),
+  });
+  return typed?.trim() === pc.database;
 }
 
 export function activate(ctx: vscode.ExtensionContext): FbadminApi {
@@ -279,14 +299,24 @@ export function activate(ctx: vscode.ExtensionContext): FbadminApi {
       async (_p, token) => {
         let session = await sessionFor(uri, b!);
         token.onCancellationRequested(() => { c.cancel(session).catch(() => undefined); });
-        try {
-          return await c.execute(session, sql, opts);
-        } catch (e) {
-          if (e instanceof FbadminError && e.status === 404) { // the session expired on the server: open a new one
-            session = await sessionFor(uri, b!, true);
-            return await c.execute(session, sql, opts);
+        const exec = async (confirmProduction?: string) => {
+          try {
+            return await c.execute(session, sql, { ...opts, confirmProduction });
+          } catch (e) {
+            if (e instanceof FbadminError && e.status === 404) { // the session expired on the server: open a new one
+              session = await sessionFor(uri, b!, true);
+              return await c.execute(session, sql, { ...opts, confirmProduction });
+            }
+            throw e;
           }
-          throw e;
+        };
+        try {
+          return await exec();
+        } catch (e) {
+          const pc = productionConfirm(e);
+          if (!pc || !(await confirmOnProduction(pc))) throw pc
+            ? new FbadminError(`Not run: cancelled on the production database ${pc.database}`, 409, "production_cancelled") : e;
+          return await exec(pc.database_id);
         }
       });
     if (res.error) {

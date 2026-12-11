@@ -41,3 +41,4 @@ import "./windows";
 import "./import-connections";
 import "./schema-lint";
 import "./pitr";
+import "./prod-guard";

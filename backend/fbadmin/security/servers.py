@@ -406,6 +406,12 @@ class UserScopedStore:
     def remove_database(self, server_id: str, db_id: str) -> None:
         self._db_target(server_id).remove_database(server_id, db_id)
 
+    def set_database_tag(self, server_id: str, db_id: str, tag: str | None, ddl_via_changes: bool) -> DatabaseEntry:
+        # the 'admin' level on the database is checked by the access rules (access._DB_RULES), so
+        # database administrators can tag a shared server's databases without being fbadmin admins
+        own = self._own(server_id)
+        return (own or self.shared).set_database_tag(server_id, db_id, tag, ddl_via_changes)
+
 
 class _PerUser:
     """Routes attribute access to the object of the current fbadmin user."""

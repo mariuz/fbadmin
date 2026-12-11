@@ -50,6 +50,9 @@ npm run package        # writes fbadmin.vsix
 - **Transactions**: each editor has its own fbadmin query session. With `fbadmin.autocommit` off the
   panel says when a transaction is open; run **fbadmin: Commit** or **fbadmin: Rollback**.
   Closing the editor closes the session (and rolls back what was not committed).
+- **Production databases**: the database's [environment tag](PRODUCTION_GUARD.md) is shown in the
+  Servers view. On a database tagged production, a run that changes data asks for a confirmation
+  in a modal dialog first; one that changes metadata also asks you to type the database name.
 - **Open fbadmin in the browser** for everything else (maintenance, monitoring, designers, ...).
 
 ## Development

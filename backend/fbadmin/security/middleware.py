@@ -15,6 +15,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from .access import check_request, filter_response, needs_body
+from . import prodguard
 from .readonly import blocked_request, write_statements
 from .sessions import Principal, current_client_ip, current_principal
 
@@ -241,6 +242,18 @@ class SecurityMiddleware:
                 refusal, audit_ctx = None, None
             if refusal:
                 await self._reply(send, _json(403, refusal, "read_only"), extra_headers)
+                return
+            try:
+                guard = prodguard.check(st, req.method, req.path, req.headers, body)
+            except Exception:  # noqa: BLE001 - unknown ids etc.: let the endpoint answer
+                logging.getLogger("fbadmin.security").exception("production guard failed for %s", req.path)
+                guard = None
+            if guard:
+                status, data = guard
+                payload = json.dumps(data).encode()
+                await self._reply(send, (status, [(b"content-type", b"application/json"),
+                                                  (b"content-length", str(len(payload)).encode())], payload),
+                                  extra_headers)
                 return
 
         if body_read:

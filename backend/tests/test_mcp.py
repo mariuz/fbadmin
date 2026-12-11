@@ -124,6 +124,13 @@ def test_tools(client, database, monkeypatch):
     assert not err and "error" not in res
     res, _ = tool(client, "run_sql", server=sid, database=dbid, sql="select count(*) from customer")
     assert res["results"][0]["rows"] == [[1]]
+    # a database tagged production refuses changes from the assistant: it cannot confirm them
+    assert client.put(f"/api/servers/{sid}/databases/{dbid}/tag", json={"tag": "production"}).status_code == 200
+    msg, err = tool(client, "run_sql", server=sid, database=dbid, sql="delete from customer", read_only=False)
+    assert err and "tagged production" in msg, msg
+    res, err = tool(client, "run_sql", server=sid, database=dbid, sql="select count(*) from customer")
+    assert not err and res["results"][0]["rows"] == [[1]]
+    client.put(f"/api/servers/{sid}/databases/{dbid}/tag", json={"tag": None})
 
     plan, err = tool(client, "explain_plan", server=sid, database=dbid, sql="select * from customer where id = 1")
     assert not err and "CUSTOMER" in plan["plan"]
