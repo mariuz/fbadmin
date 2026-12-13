@@ -75,5 +75,5 @@ Imported passwords are saved like any other server password (encrypted when you 
 password). The preview never sends passwords to the browser: the file is read again on the
 server when you import.
 
-**IBExpert** is not supported yet: since 2011 it keeps its database registrations in its own
-embedded "IBExpert User" database, whose layout is not documented.
+**IBExpert** is not supported: since 2011 it keeps its database registrations in its own
+embedded "IBExpert User" database, whose layout is not documented. Add its servers by hand.
