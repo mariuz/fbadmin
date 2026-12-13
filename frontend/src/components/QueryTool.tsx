@@ -260,7 +260,7 @@ export function QueryTool(props: { serverId: string; dbId: string; schema?: stri
       .then((c) => {
         setSchema(c.relations);
         setLazyColumns(!!c.lazy_columns);
-        setExtra({ procedures: c.procedures, functions: c.functions, packages: c.packages });
+        setExtra({ procedures: c.procedures, functions: c.functions, packages: c.packages, params: c.params });
       })
       .catch(() => {});
     ensureSession().catch(() => {});

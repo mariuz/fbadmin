@@ -59,25 +59,57 @@ function lastPart(qname: string): string {
   return parts[parts.length - 1];
 }
 
-/** Aliases (and table names) of the FROM and JOIN items: alias (catalog form) -> table (catalog form). */
+/** Aliases (and table names) of the FROM and JOIN items: alias (catalog form) -> table (catalog form).
+ * A selectable procedure's arguments are skipped (`FROM p(1) r`), and a derived table `(SELECT ...) d` maps
+ * its alias to itself (sqlContext.ts knows its columns). */
 export function aliases(sql: string): Record<string, string> {
   const out: Record<string, string> = {};
-  const text = sql.replace(/--[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'/g, " ");
-  const item = new RegExp(String.raw`(${QNAME})(?:\s+(?:AS\s+)?(${IDENT}))?`, "iy");
+  const text = sql.replace(/--[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'/g, (m) => " ".repeat(m.length));
+  const item = new RegExp(String.raw`(${QNAME})`, "iy");
+  const alias = new RegExp(String.raw`(\s*)(?:AS\s+)?(${IDENT})`, "iy");
   const start = /\b(FROM|JOIN|UPDATE|INTO)\s+/gi;
+  const skipParens = (pos: number) => {
+    let depth = 0;
+    for (let i = pos; i < text.length; i++) {
+      if (text[i] === "(") depth++;
+      else if (text[i] === ")" && --depth === 0) return i + 1;
+    }
+    return -1;
+  };
   for (const m of text.matchAll(start)) {
     let pos = (m.index ?? 0) + m[0].length;
     // FROM a x, b y: a comma-separated list after FROM
     for (;;) {
-      item.lastIndex = pos;
-      const it = item.exec(text);
-      if (!it) break;
-      const table = catalogName(lastPart(it[1]));
-      let alias: string | undefined = it[2];
-      if (alias && !alias.startsWith('"') && NOT_ALIAS.has(alias.toUpperCase())) alias = undefined;
-      out[table] = out[table] ?? table;
-      if (alias) out[catalogName(alias)] = table;
-      pos = item.lastIndex - (it[2] && !alias ? it[2].length : 0);
+      const lateral = /LATERAL\s*/iy;
+      lateral.lastIndex = pos;
+      if (lateral.exec(text)) pos = lateral.lastIndex;
+      let table: string | null = null;
+      if (text[pos] === "(") {
+        pos = skipParens(pos);
+        if (pos < 0) break;
+      } else {
+        item.lastIndex = pos;
+        const it = item.exec(text);
+        if (!it) break;
+        table = catalogName(lastPart(it[1]));
+        pos = item.lastIndex;
+        const args = /\s*(?=\()/y; // a procedure's arguments, or INSERT INTO t (columns)
+        args.lastIndex = pos;
+        if (args.exec(text)) {
+          const after = skipParens(args.lastIndex);
+          if (after > 0) pos = after;
+        }
+      }
+      alias.lastIndex = pos;
+      const al = alias.exec(text);
+      let name: string | undefined = al?.[2];
+      if (name && !name.startsWith('"') && NOT_ALIAS.has(name.toUpperCase())) name = undefined;
+      if (name && !al![1] && /[A-Za-z0-9_$"]$/.test(text.slice(0, pos))) name = undefined; // needs a space
+      if (table) out[table] = out[table] ?? table;
+      if (name) {
+        out[catalogName(name)] = table ?? catalogName(name);
+        pos = alias.lastIndex;
+      }
       const comma = /\s*,\s*/y;
       comma.lastIndex = pos;
       if (m[1].toUpperCase() !== "FROM" || !comma.exec(text)) break;

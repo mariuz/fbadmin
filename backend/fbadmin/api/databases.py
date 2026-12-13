@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from .. import schemahistory as schema_history
 from ..config import settings
 from ..metadata import OBJECT_TYPES, Catalog
-from ..metadata.catalog import drop_statement
+from ..metadata.catalog import _TYPE_COLS, drop_statement
 from ..metadata.types import quote_ident
 from ..prepared import StatementCache
 from ..query import run_script
@@ -138,7 +138,54 @@ def completion(server_id: str, db_id: str):
             "FROM RDB$FUNCTIONS WHERE RDB$PACKAGE_NAME IS NOT NULL"
         ):
             pkgs.setdefault(r["pkg"], []).append(r["name"])
-        return {"relations": rels, "procedures": procs, "functions": funcs, "packages": pkgs, "lazy_columns": lazy}
+        return {"relations": rels, "procedures": procs, "functions": funcs, "packages": pkgs, "lazy_columns": lazy,
+                "params": _routine_params(cat)}
+
+
+def _routine_params(cat: Catalog) -> dict[str, dict[str, dict]]:
+    """Parameters of procedures and functions, for the editor's signature help and the output columns of
+    selectable procedures. User routines and every packaged one (keyed ``PKG.NAME``)."""
+    six = cat.schemas_supported  # Firebird 6: names are unique per schema, domains too
+    fs = " AND f.RDB$SCHEMA_NAME = {}.RDB$FIELD_SOURCE_SCHEMA_NAME" if six else ""
+    procs: dict[str, dict] = {}
+    for r in cat.rows(
+        "SELECT TRIM(pp.RDB$PROCEDURE_NAME) AS rname, TRIM(pp.RDB$PACKAGE_NAME) AS pkg, "
+        "TRIM(pp.RDB$PARAMETER_NAME) AS name, pp.RDB$PARAMETER_TYPE AS ptype, " + _TYPE_COLS +
+        " FROM RDB$PROCEDURE_PARAMETERS pp JOIN RDB$FIELDS f ON f.RDB$FIELD_NAME = pp.RDB$FIELD_SOURCE" + fs.format("pp") + " "
+        "LEFT JOIN RDB$CHARACTER_SETS cs ON cs.RDB$CHARACTER_SET_ID = f.RDB$CHARACTER_SET_ID "
+        "WHERE COALESCE(pp.RDB$SYSTEM_FLAG, 0) = 0 OR pp.RDB$PACKAGE_NAME IS NOT NULL "
+        "ORDER BY pp.RDB$PACKAGE_NAME, pp.RDB$PROCEDURE_NAME, pp.RDB$PARAMETER_TYPE, pp.RDB$PARAMETER_NUMBER"
+    ):
+        key = f"{r['pkg']}.{r['rname']}" if r["pkg"] else r["rname"]
+        p = procs.setdefault(key, {"inputs": [], "outputs": []})
+        p["outputs" if r["ptype"] == 1 else "inputs"].append({"name": r["name"], "type": cat._type(r)})
+    funcs: dict[str, dict] = {}
+    for r in cat.rows(
+        "SELECT TRIM(fa.RDB$FUNCTION_NAME) AS rname, TRIM(fa.RDB$PACKAGE_NAME) AS pkg, "
+        "TRIM(fa.RDB$ARGUMENT_NAME) AS name, fa.RDB$ARGUMENT_POSITION AS num, fn.RDB$RETURN_ARGUMENT AS ret, "
+        "COALESCE(f.RDB$FIELD_TYPE, fa.RDB$FIELD_TYPE) AS ftype, "
+        "COALESCE(f.RDB$FIELD_SUB_TYPE, fa.RDB$FIELD_SUB_TYPE) AS subtype, "
+        "COALESCE(f.RDB$FIELD_LENGTH, fa.RDB$FIELD_LENGTH) AS flen, "
+        "COALESCE(f.RDB$FIELD_PRECISION, fa.RDB$FIELD_PRECISION) AS fprec, "
+        "COALESCE(f.RDB$FIELD_SCALE, fa.RDB$FIELD_SCALE) AS fscale, "
+        "COALESCE(f.RDB$CHARACTER_LENGTH, fa.RDB$CHARACTER_LENGTH) AS clen, f.RDB$SEGMENT_LENGTH AS seglen, "
+        "TRIM(cs.RDB$CHARACTER_SET_NAME) AS charset "
+        "FROM RDB$FUNCTION_ARGUMENTS fa JOIN RDB$FUNCTIONS fn ON fn.RDB$FUNCTION_NAME = fa.RDB$FUNCTION_NAME "
+        "  AND fn.RDB$PACKAGE_NAME IS NOT DISTINCT FROM fa.RDB$PACKAGE_NAME"
+        + (" AND fn.RDB$SCHEMA_NAME = fa.RDB$SCHEMA_NAME" if six else "") +
+        " LEFT JOIN RDB$FIELDS f ON f.RDB$FIELD_NAME = fa.RDB$FIELD_SOURCE" + fs.format("fa") + " "
+        "LEFT JOIN RDB$CHARACTER_SETS cs ON cs.RDB$CHARACTER_SET_ID = "
+        "  COALESCE(f.RDB$CHARACTER_SET_ID, fa.RDB$CHARACTER_SET_ID) "
+        "WHERE COALESCE(fn.RDB$SYSTEM_FLAG, 0) = 0 OR fa.RDB$PACKAGE_NAME IS NOT NULL "
+        "ORDER BY fa.RDB$PACKAGE_NAME, fa.RDB$FUNCTION_NAME, fa.RDB$ARGUMENT_POSITION"
+    ):
+        key = f"{r['pkg']}.{r['rname']}" if r["pkg"] else r["rname"]
+        fn = funcs.setdefault(key, {"inputs": [], "returns": None})
+        if r["num"] == (r["ret"] or 0):
+            fn["returns"] = cat._type(r)
+        else:
+            fn["inputs"].append({"name": r["name"] or f"ARG{r['num']}", "type": cat._type(r)})
+    return {"procedures": procs, "functions": funcs}
 
 
 class ColumnsIn(BaseModel):

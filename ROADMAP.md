@@ -316,7 +316,7 @@ Also fixed in this milestone:
 - ⬜ **Trace: one row per statement:** pair each statement's start and finish events, so a statement shows as *running* until it finishes
 - ⬜ **Server-side export of very large results:** stream CSV or XLSX from the server straight to a download, without going through the browser
 - ⬜ **Resumable uploads:** chunked restore uploads that continue after a dropped connection (multi-GB backups over a VPN)
-- ⬜ **Smarter autocompletion:** columns of CTEs and derived tables, procedure and function parameters, keywords that fit the clause
+- ✅ **Smarter autocompletion:** columns of CTEs and derived tables (and the output parameters of selectable procedures), procedure and function parameters inserted as placeholders with a signature while typing arguments, keywords that fit the clause, and the columns of the tables in scope in expressions ([guide](docs/QUERY_TOOL.md#autocompletion))
 - ⬜ **Topbar on narrower windows:** below about 1200 px the desktop topbar is wider than the window and its last buttons are cut off; move the less used buttons into an overflow menu as the tablet layout does
 - ⬜ **Readiness endpoint:** `/api/health/ready` also checks fbadmin's own storage and that the scheduler is alive (Kubernetes probes, load balancers, the Windows service)
 - ⬜ **Screenshot check in CI:** a weekly job regenerates the documentation screenshots (`E2E_SHOTS`) and opens a pull request when they changed

@@ -8,7 +8,34 @@
 | Comment or uncomment lines | **Ctrl/Cmd+/** |
 | Format the selection or the whole script | **Shift+Alt+F** or **Format** |
 | Find / replace | **Ctrl/Cmd+F** |
-| Autocomplete | **Ctrl+Space**. Type `alias.` to get that table's columns (`from artikel a` and `from "ARTIKEL" a` both work). Names are quoted only when they must be: `ARTIKEL` and `MON$DATABASE` are inserted as they are, a reserved word or a case-sensitive name such as `"MixedCase"` in quotes |
+| Autocomplete | **Ctrl+Space**. Type `alias.` to get that table's columns (`from artikel a` and `from "ARTIKEL" a` both work). Names are quoted only when they must be: `ARTIKEL` and `MON$DATABASE` are inserted as they are, a reserved word or a case-sensitive name such as `"MixedCase"` in quotes. See [Autocompletion](#autocompletion) |
+
+## Autocompletion
+
+Completion knows which clause the cursor is in:
+
+- **After `FROM`, `JOIN`, `UPDATE`, `INSERT INTO`**: tables and views, CTE names, and (after `FROM` and
+  `JOIN`) selectable procedures and packages. After `EXECUTE PROCEDURE`: procedures.
+- **In an expression** (the select list, `WHERE`, `ON`, `GROUP BY`, `ORDER BY`, `SET`...): the columns of
+  the tables in scope, those of the current query and of the queries around it, then their aliases,
+  functions, and expression keywords such as `CASE`, `CAST` and `EXISTS`.
+- **After a complete item**, the keywords that can follow it. After `FROM employee e` these are `WHERE`,
+  `JOIN`, `LEFT JOIN`, `GROUP BY`, `ORDER BY`... After `WHERE salary > 10` they are `AND`, `OR`, `IS NULL`,
+  `LIKE`, `BETWEEN`... After `ORDER BY salary` they are `DESC`, `NULLS LAST` and `ROWS`, and after
+  `CAST(x AS` the data types.
+- **Columns of CTEs and derived tables**: `c.` after `WITH c AS (SELECT ...)`, and `d.` after
+  `FROM (SELECT ...) d`, list the columns of their select lists. Aliases, `*` and `t.*` are taken into
+  account, and so is a column list such as `WITH c (id, name) AS`. A selectable procedure in `FROM`
+  (`FROM get_emp('600') g`) offers its output parameters as columns.
+- **Procedure and function parameters**: picking a routine inserts its argument list with a placeholder
+  for each parameter. Type a value, then press **Tab** to move to the next placeholder. Inside an argument
+  list, a signature above the cursor shows the parameter types, with the current parameter in bold.
+  `PKG.` lists the members of a package.
+
+![Signature help while typing a function's arguments](screenshots/completion-signature.png)
+
+Where the statement is not understood, such as DDL or most PSQL, every name and keyword is offered as
+before. Nothing is offered inside strings and comments.
 
 ## Parameters
 

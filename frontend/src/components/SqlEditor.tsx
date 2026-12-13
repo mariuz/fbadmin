@@ -2,13 +2,14 @@ import { useEffect, useRef } from "react";
 import { EditorState, Compartment } from "@codemirror/state";
 import {
   EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection,
-  rectangularSelection, placeholder as cmPlaceholder,
+  rectangularSelection, placeholder as cmPlaceholder, showTooltip, type Tooltip,
 } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab, toggleComment } from "@codemirror/commands";
-import { sql, SQLDialect } from "@codemirror/lang-sql";
-import { syntaxHighlighting, defaultHighlightStyle, bracketMatching, indentOnInput, HighlightStyle } from "@codemirror/language";
+import { keywordCompletionSource, SQLDialect } from "@codemirror/lang-sql";
+import { LanguageSupport, syntaxHighlighting, defaultHighlightStyle, bracketMatching, indentOnInput, HighlightStyle } from "@codemirror/language";
 import {
-  autocompletion, closeBrackets, closeBracketsKeymap, completeFromList, completionKeymap, type Completion as CmCompletion, type CompletionContext, type CompletionResult,
+  autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, snippetCompletion, type Completion as CmCompletion,
+  type CompletionContext, type CompletionResult,
 } from "@codemirror/autocomplete";
 import { lintGutter, setDiagnostics } from "@codemirror/lint";
 import { formatScript } from "./sqlFormat";
@@ -17,7 +18,7 @@ import { tags } from "@lezer/highlight";
 import { showMinimap } from "@replit/codemirror-minimap";
 import { getPrefs, usePrefs } from "../prefs";
 import { N_, t } from "../i18n";
-import { nameOptions } from "./sqlComplete";
+import { completeSql, signatureAt, type CompletionData, type Routines } from "./sqlContext";
 
 /** Configurable editor actions and their default key bindings (CodeMirror key syntax). */
 export const EDITOR_ACTIONS: Array<{ id: string; label: string; keys: string[] }> = [
@@ -106,6 +107,8 @@ export interface ExtraCompletions {
   procedures?: string[];
   functions?: string[];
   packages?: Record<string, string[]>;
+  /** parameters of procedures and functions (signature help, output columns of selectable procedures) */
+  params?: Routines;
 }
 
 /** Format a script: see sqlFormat.ts (SET TERM, PSQL modules kept as written, names with $). */
@@ -147,40 +150,86 @@ export function clearErrors(view: EditorView) {
   view.dispatch(setDiagnostics(view.state, []));
 }
 
-function extraSource(extra?: ExtraCompletions) {
-  const opts: CmCompletion[] = [];
-  for (const p of extra?.procedures ?? []) opts.push({ label: p, type: "function", detail: t("procedure") });
-  for (const f of extra?.functions ?? []) opts.push({ label: f, type: "function", detail: t("function") });
-  for (const [pkg, members] of Object.entries(extra?.packages ?? {})) {
-    opts.push({ label: pkg, type: "namespace", detail: t("package") });
-    for (const m of members) opts.push({ label: `${pkg}.${m}`, type: "function", detail: t("package member") });
-  }
-  return completeFromList(opts);
-}
+/**
+ * Completion that knows where the cursor is (components/sqlContext.ts, milestone 2.7): relations after FROM,
+ * columns of the tables in scope (CTEs and derived tables too) in expressions, keywords that fit the clause,
+ * routines with their parameters. Names are quoted only when needed (sqlComplete.ts; issues #2, #7, #8).
+ */
+const DETAILS: Record<string, string> = {
+  procedure: N_("procedure"), function: N_("function"), package: N_("package"), "built-in": N_("built-in"),
+};
 
-/** Tables, columns and aliases, the Firebird way (components/sqlComplete.ts; issues #2, #7, #8). */
-function schemaSource(schema?: Record<string, string[]>) {
+function contextSource(data: CompletionData) {
   return (ctx: CompletionContext): CompletionResult | null => {
-    if (!schema) return null;
     const text = ctx.state.doc.toString();
-    const r = nameOptions(text, ctx.pos, schema);
-    if (!r) return null;
+    const r = completeSql(text, ctx.pos, data);
+    if (!r || !r.options.length) return null;
     const typed = text.slice(r.from, ctx.pos);
     if (!typed && !ctx.explicit && text[ctx.pos - 1] !== ".") return null;
     const closing = r.quoted && ctx.state.sliceDoc(ctx.pos, ctx.pos + 1) === '"'; // closeBrackets added it
+    const detail = (d?: string) => (d && d in DETAILS ? t(DETAILS[d]) : d);
     return {
       from: r.from,
       to: closing ? ctx.pos + 1 : undefined,
-      options: r.options.map((o) => ({ label: r.quoted ? `"${o.label}"` : o.label, apply: o.apply, type: o.type, detail: o.detail })),
+      options: r.options.map((o): CmCompletion => {
+        const base = { label: r.quoted ? `"${o.label}"` : o.label, type: o.type, detail: detail(o.detail), boost: o.boost };
+        return o.snippet ? snippetCompletion(o.snippet, base) : { ...base, apply: o.apply };
+      }),
       validFor: r.quoted ? /^"[^"]*$/ : /^[\w$]*$/,
     };
   };
 }
 
+/** Every keyword, only where the statement is not understood (DDL, most PSQL). */
+function fallbackKeywords(data: CompletionData) {
+  const all = keywordCompletionSource(firebirdDialect, true);
+  return (ctx: CompletionContext) => {
+    const r = completeSql(ctx.state.doc.toString(), ctx.pos, data);
+    return r?.keywordsFallback ? all(ctx) : null;
+  };
+}
+
+/** The signature of the routine whose argument list the cursor is in, the current parameter in bold. */
+function signatureHelp(params?: Routines) {
+  return showTooltip.compute(["doc", "selection"], (state): Tooltip | null => {
+    const sel = state.selection.main;
+    if (!params) return null;
+    // a snippet placeholder is selected: the signature still shows
+    const sig = signatureAt(state.doc.toString(), sel.from, params);
+    if (!sig) return null;
+    return {
+      pos: sel.from,
+      above: true,
+      strictSide: false,
+      create: () => {
+        const dom = document.createElement("div");
+        dom.className = "cm-signature";
+        dom.setAttribute("role", "status");
+        dom.append(`${sig.name}(`);
+        sig.params.forEach((p, i) => {
+          if (i) dom.append(", ");
+          const span = document.createElement(i === sig.active ? "b" : "span");
+          span.textContent = `${p.name} ${p.type}`;
+          dom.append(span);
+        });
+        dom.append(")");
+        if (sig.returns) dom.append(` → ${sig.returns}`);
+        return { dom };
+      },
+    };
+  });
+}
+
 function sqlExtensions(schema?: Record<string, string[]>, extra?: ExtraCompletions) {
-  // lang-sql's own schema completion quotes every upper-case name and stops at "$": ours replaces it
-  const lang = sql({ dialect: firebirdDialect, upperCaseKeywords: true });
-  return [lang, lang.language.data.of({ autocomplete: extraSource(extra) }), lang.language.data.of({ autocomplete: schemaSource(schema) })];
+  // lang-sql's own completion quotes every upper-case name, stops at "$" and knows no clauses: ours replaces it
+  const data: CompletionData = { schema: schema ?? {}, ...extra };
+  const lang = firebirdDialect.language;
+  return [
+    new LanguageSupport(lang),
+    lang.data.of({ autocomplete: contextSource(data) }),
+    lang.data.of({ autocomplete: fallbackKeywords(data) }),
+    signatureHelp(extra?.params),
+  ];
 }
 
 export interface SqlEditorProps {

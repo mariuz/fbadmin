@@ -122,6 +122,11 @@ export interface Completion {
   packages: Record<string, string[]>;
   /** very large schema: relations come without columns; ask /completion/columns for the ones in use */
   lazy_columns?: boolean;
+  /** parameters of procedures and functions; packaged ones keyed PKG.NAME */
+  params?: {
+    procedures: Record<string, { inputs: Array<{ name: string; type: string }>; outputs: Array<{ name: string; type: string }> }>;
+    functions: Record<string, { inputs: Array<{ name: string; type: string }>; returns: string | null }>;
+  };
 }
 
 export interface Job {
