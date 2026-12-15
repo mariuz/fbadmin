@@ -13,6 +13,7 @@ export interface Prefs {
   autocommit: boolean | null;
   /** ask before an UPDATE or DELETE without WHERE runs (issue #20) */
   confirmUnfiltered: boolean;
+  autoDdl: boolean;
   minimap: boolean;
   /** action id -> CodeMirror key spec, e.g. { execute: "Mod-Enter" } */
   keys: Record<string, string>;
@@ -29,6 +30,7 @@ export const DEFAULT_PREFS: Prefs = {
   confirmDrop: true,
   autocommit: null,
   confirmUnfiltered: true,
+  autoDdl: true,
   minimap: false,
   keys: {},
   macros: [],

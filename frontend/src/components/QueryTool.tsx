@@ -348,7 +348,7 @@ export function QueryTool(props: { serverId: string; dbId: string; schema?: stri
     const started = performance.now();
     try {
       let sid = await ensureSession();
-      const body = { sql: q, autocommit, with_plan: withPlan, with_stats: withStats, max_rows: everything ? FETCH_ALL_PAGE : maxRows, params };
+      const body = { sql: q, autocommit, with_plan: withPlan, with_stats: withStats, max_rows: everything ? FETCH_ALL_PAGE : maxRows, params, auto_ddl: getPrefs().autoDdl };
       let r: ScriptResult;
       try {
         r = await api.runQuery(sid, body);
@@ -385,7 +385,7 @@ export function QueryTool(props: { serverId: string; dbId: string; schema?: stri
       }
       pushHistory({ sql: q, at: Date.now(), ok: !r.error, ms: Math.round(performance.now() - started) });
       setHistory(load(HISTORY_KEY, []));
-      if (!r.error && DDL_RE.test(q) && autocommit) app.invalidate(keys.db(props.serverId, props.dbId));
+      if ((!r.error && DDL_RE.test(q) && autocommit) || r.ddl_committed) app.invalidate(keys.db(props.serverId, props.dbId));
     } catch (e) {
       // refused by fbadmin's permissions: the change can still be proposed (change requests)
       // (also DDL on a production database that takes changes only through change requests)

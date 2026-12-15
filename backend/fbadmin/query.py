@@ -25,6 +25,10 @@ _IGNORED = re.compile(
 )
 _COMMIT = re.compile(r"^COMMIT(\s+WORK)?\s*$", re.IGNORECASE)
 _ROLLBACK = re.compile(r"^ROLLBACK(\s+WORK)?\s*$", re.IGNORECASE)
+# DDL (as security/readonly.py classifies it): committed at once with auto-commit off, like isql's AUTODDL
+_DDL_HEAD = re.compile(r"^(CREATE|ALTER|DROP|RECREATE|DECLARE|COMMENT|GRANT|REVOKE|SET\s+(GENERATOR|STATISTICS))\b",
+                       re.IGNORECASE)
+_QUERY_HEAD = re.compile(r"^\(*\s*(SELECT|WITH)\b", re.IGNORECASE)
 _ERR_POS = re.compile(r"line (-?\d+), column (-?\d+)", re.IGNORECASE)
 
 ISOLATIONS = {
@@ -96,6 +100,8 @@ class QuerySession:
     cursor_pending: list = field(default_factory=list)  # rows read ahead but not yet sent
     # set when fbadmin rolled back a transaction left idle (seconds idle), until the user hears of it (issue #20)
     idle_rollback: int | None = None
+    # the open transaction has data changes (DML, procedures), not only queries and DDL: auto-DDL leaves it alone
+    writes: bool = False
 
     def close_cursor(self) -> None:
         if self.cursor is not None:
@@ -257,6 +263,7 @@ def run_script(
     params: dict[str, Any] | None = None,
     stats: Callable[[], dict | None] | None = None,
     keep_cursor: bool = False,
+    auto_ddl: bool = False,
 ) -> dict[str, Any]:
     """Execute every statement of ``script`` on ``conn``.
 
@@ -267,6 +274,9 @@ def run_script(
     * ``stats``: callable returning cumulative attachment counters; per-statement deltas are reported
     * ``keep_cursor``: when the last statement is a SELECT with more rows than ``max_rows``,
       leave its cursor open in the session so the client can fetch more.
+    * ``auto_ddl`` (auto-commit off): a DDL statement is committed as soon as it succeeds, like isql's AUTODDL, so
+      ``CREATE TABLE T ...; INSERT INTO T ...`` works - unless the transaction already has data changes, which are
+      never committed behind the user's back (the DDL then waits for Commit with them).
     """
     sess = state if isinstance(state, QuerySession) else None
     st_dict = state if isinstance(state, dict) else {}
@@ -277,6 +287,19 @@ def run_script(
             sess.dirty = v
         else:
             st_dict["dirty"] = v
+
+    def is_dirty() -> bool:
+        return sess.dirty if sess else bool(st_dict.get("dirty"))
+
+    def writes(v: bool | None = None) -> bool:
+        if v is not None:
+            if sess:
+                sess.writes = v
+            else:
+                st_dict["writes"] = v
+        return sess.writes if sess else bool(st_dict.get("writes"))
+
+    ddl_committed = False
 
     if sess:
         sess.close_cursor()
@@ -317,7 +340,12 @@ def run_script(
                 before = stats() if stats else None
                 cur = conn.cursor()
                 cur.execute(bound, values)
+                if not is_dirty():
+                    writes(False)  # a new transaction
                 set_dirty(True)
+                is_ddl = bool(_DDL_HEAD.match(head))
+                if not autocommit and not is_ddl and not _QUERY_HEAD.match(head):
+                    writes(True)
                 if cur.description:
                     cols = [
                         {"name": d[0], "type": type_name(d[1], d[5]), "nullable": d[6]} for d in cur.description
@@ -358,6 +386,11 @@ def run_script(
                 if autocommit and not keep_this:
                     conn.commit()
                     set_dirty(False)
+                elif auto_ddl and is_ddl and not writes():
+                    conn.commit()
+                    set_dirty(False)
+                    ddl_committed = True
+                    item["message"] = "OK, committed (auto-DDL)"
                 cursor_open = cursor_open or keep_this
         except Exception as exc:  # noqa: BLE001 - report any driver error to the user
             if autocommit:
@@ -380,4 +413,5 @@ def run_script(
         "elapsed_ms": round((time.perf_counter() - t_start) * 1000, 2),
         "transaction_open": dirty and not (cursor_open and autocommit),
         "cursor_open": cursor_open,
+        "ddl_committed": ddl_committed,
     }

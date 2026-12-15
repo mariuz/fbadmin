@@ -301,10 +301,10 @@ def test_scheduler_kind_and_after_ddl_hook(client, database, tmp_path, monkeypat
     assert "after DDL" in git(repo, "log", "-1", "--format=%b")
     assert "table HOOKED" in git(repo, "log", "-1", "--format=%b")
 
-    # in the Query Tool the snapshot waits for the commit
+    # in the Query Tool, with DDL kept in the transaction (auto-DDL off), the snapshot waits for the commit
     sess = client.post("/api/query/sessions", json={"server_id": sid, "database_id": dbid}).json()["session_id"]
     r = client.post(f"/api/query/sessions/{sess}/execute", json={"sql": "CREATE TABLE HOOKED2 (ID INTEGER)",
-                                                                 "autocommit": False})
+                                                                 "autocommit": False, "auto_ddl": False})
     assert r.json()["transaction_open"] is True
     time.sleep(0.6)
     sh.wait_idle()

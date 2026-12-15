@@ -30,6 +30,8 @@ class ExecuteIn(BaseModel):
     max_rows: int | None = None
     params: dict[str, Any] | None = None
     keep_cursor: bool = True
+    # auto-commit off: commit DDL at once unless the transaction has data changes (isql's AUTODDL)
+    auto_ddl: bool = True
 
 
 class ExplainIn(BaseModel):
@@ -110,8 +112,9 @@ def execute(sid: str, body: ExecuteIn):
                 return st.manager.attachment_stats(sess.server_id, sess.db_id, sess.attachment_id)
         res = run_script(sess.conn, body.sql, autocommit=autocommit, max_rows=max_rows,
                          with_plan=body.with_plan, state=sess, params=body.params, stats=stats,
-                         keep_cursor=body.keep_cursor)
-    schema_history.after_sql(sess.server_id, sess.db_id, body.sql, res["transaction_open"])
+                         keep_cursor=body.keep_cursor, auto_ddl=body.auto_ddl)
+    # DDL committed by auto-DDL is final even when data changes keep the transaction open
+    schema_history.after_sql(sess.server_id, sess.db_id, body.sql, res["transaction_open"] and not res["ddl_committed"])
     st.manager.after_sql(sess.server_id, sess.db_id, body.sql)
     regressions.after_sql(sess.server_id, sess.db_id, res)  # query regression tracking (tracked databases)
     if idle is not None:

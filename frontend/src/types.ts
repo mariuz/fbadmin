@@ -103,6 +103,7 @@ export interface ScriptResult {
   cursor_open?: boolean;
   /** fbadmin rolled back this session's previous transaction because it was idle (issue #20) */
   idle_rollback?: string;
+  ddl_committed?: boolean;
 }
 
 export interface SessionOptions {

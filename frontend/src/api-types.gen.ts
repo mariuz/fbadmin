@@ -9230,6 +9230,11 @@ export interface components {
         /** ExecuteIn */
         fbadmin__api__query__ExecuteIn: {
             /**
+             * Auto Ddl
+             * @default true
+             */
+            auto_ddl?: boolean;
+            /**
              * Autocommit
              * @default true
              */

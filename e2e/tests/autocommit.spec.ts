@@ -63,6 +63,17 @@ test("a new Query Tool starts with auto-commit off; changes wait for Commit", as
   expect(await count()).toBe(1);
 });
 
+test("DDL is committed at once (isql AUTODDL), so a script can create a table and use it", async () => {
+  await setEditor(page, qt(), "CREATE TABLE T2 (TXT VARCHAR(20));\nINSERT INTO T2 VALUES ('made here');\nSELECT TXT FROM T2;");
+  await qt().locator("button", { hasText: "Execute" }).click();
+  await expect(qt().locator(".qt-out table")).toContainText("made here");
+  await expect(qt().locator(".status .tx")).toHaveText("Transaction open — commit or rollback"); // the INSERT waits
+  await qt().locator("button", { hasText: /^Rollback$/ }).click();
+  const r = await (await page.request.post(base() + "/execute", { data: { sql: "SELECT COUNT(*) FROM T2" } })).json();
+  expect(r.error).toBeNull(); // the table stayed
+  expect(r.results[0].rows[0][0]).toBe(0); // the row did not
+});
+
 test("the choice is remembered for new tabs and shown in Preferences", async () => {
   await toggle().click();
   await expect(toggle()).toHaveText("Auto-commit on");

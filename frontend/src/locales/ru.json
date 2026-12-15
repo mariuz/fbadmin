@@ -3065,6 +3065,7 @@
   "Wire compression": "Сжатие трафика",
   "Wire encryption": "Шифрование трафика",
   "With DISTINCT, Firebird requires ORDER BY columns to be in the output.": "При DISTINCT Firebird требует, чтобы столбцы ORDER BY были в выводе.",
+  "With auto-commit off, commit CREATE / ALTER / DROP at once (like isql AUTODDL)": "При выключенной автофиксации сразу фиксировать CREATE / ALTER / DROP (как AUTODDL в isql)",
   "With history on, the check-up also compares cache misses and lock waits over the last hour, and finds statements that got slower (query regressions) and missing indices.": "При включённой истории проверка также сравнивает промахи кэша и ожидания блокировок за последний час и находит операторы, которые стали медленнее (регрессии запросов), и недостающие индексы.",
   "With the backup key that encrypts (Schedules → Backup encryption)": "Ключом резервных копий, которым идёт шифрование (Расписания → Шифрование резервных копий)",
   "Withdraw": "Отозвать",

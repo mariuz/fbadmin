@@ -97,3 +97,29 @@ def test_idle_transaction_is_rolled_back(client, server, database):
     assert "rolled back" in res["idle_rollback"]
     assert "idle_rollback" not in _exec(client, sid, "SELECT 1 FROM RDB$DATABASE", autocommit=True)
     assert manager.rollback_idle_transactions(0) == 0  # 0: off
+
+
+@requires_server
+def test_auto_ddl(client, server, database):
+    """Auto-commit off: DDL is committed at once (isql AUTODDL) so a script can create a table and use it, but
+    never while the transaction holds data changes, and not at all with auto_ddl false."""
+    sid = _session(client, server, database)["session_id"]
+    r = _exec(client, sid, "CREATE TABLE AD1 (ID INTEGER);\nINSERT INTO AD1 VALUES (1);\nSELECT ID FROM AD1")
+    assert r["ddl_committed"] is True
+    assert r["results"][0]["message"] == "OK, committed (auto-DDL)"
+    assert r["results"][2]["rows"] == [[1]]
+    assert r["transaction_open"] is True  # the INSERT waits for Commit
+    # pending data change: the next DDL joins the transaction instead of committing it
+    r = _exec(client, sid, "CREATE TABLE AD2 (ID INTEGER)")
+    assert r["ddl_committed"] is False and r["transaction_open"] is True
+    assert client.post(f"/api/query/sessions/{sid}/rollback").status_code == 200
+    r = _exec(client, sid, "SELECT COUNT(*) FROM AD1;\nSELECT COUNT(*) FROM RDB$RELATIONS WHERE RDB$RELATION_NAME IN ('AD1', 'AD2')")
+    assert r["results"][0]["rows"] == [[0]] and r["results"][1]["rows"] == [[1]]  # AD1 kept, its row and AD2 not
+    # a transaction that only read data is not a reason to wait
+    _exec(client, sid, "SELECT 1 FROM RDB$DATABASE")
+    assert _exec(client, sid, "CREATE TABLE AD3 (ID INTEGER)")["ddl_committed"] is True
+    # turned off: DDL stays in the transaction like everything else
+    r = client.post(f"/api/query/sessions/{sid}/execute",
+                    json={"sql": "CREATE TABLE AD4 (ID INTEGER)", "autocommit": False, "auto_ddl": False}).json()
+    assert r["error"] is None and r["ddl_committed"] is False and r["transaction_open"] is True
+    client.post(f"/api/query/sessions/{sid}/rollback")

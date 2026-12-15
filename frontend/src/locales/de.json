@@ -3065,6 +3065,7 @@
   "Wire compression": "Wire-Kompression",
   "Wire encryption": "Wire-Verschlüsselung",
   "With DISTINCT, Firebird requires ORDER BY columns to be in the output.": "Bei DISTINCT verlangt Firebird, dass die ORDER-BY-Spalten in der Ausgabe stehen.",
+  "With auto-commit off, commit CREATE / ALTER / DROP at once (like isql AUTODDL)": "Bei ausgeschaltetem Auto-Commit CREATE / ALTER / DROP sofort festschreiben (wie AUTODDL in isql)",
   "With history on, the check-up also compares cache misses and lock waits over the last hour, and finds statements that got slower (query regressions) and missing indices.": "Mit aktiviertem Verlauf vergleicht der Check auch Cache-Fehlzugriffe und Sperrwartezeiten der letzten Stunde und findet langsamer gewordene Anweisungen (Abfrage-Regressionen) und fehlende Indizes.",
   "With the backup key that encrypts (Schedules → Backup encryption)": "Mit dem Sicherungsschlüssel, der verschlüsselt (Zeitpläne → Sicherungsverschlüsselung)",
   "Withdraw": "Zurückziehen",

@@ -72,6 +72,13 @@ Each Query Tool tab has its own attachment and transaction.
   `COMMIT;` / `ROLLBACK;` in the script. This is how isql, FlameRobin and IBExpert work: an `UPDATE` or
   `DELETE` with a missing `WHERE` can still be rolled back. Other connections, and the object tree,
   see changes and new objects only after the commit.
+- **DDL with auto-commit off** works like isql's `AUTODDL ON`: a `CREATE`, `ALTER`, `DROP`, `RECREATE`,
+  `COMMENT`, `GRANT` or `REVOKE` is committed as soon as it succeeds (its message says *OK, committed
+  (auto-DDL)*), so a script can create a table and then insert into it. Firebird can't use an object
+  in the transaction that created it until that transaction commits. The exception: when the
+  transaction already holds data changes (`INSERT`, `UPDATE`, `DELETE`, `EXECUTE PROCEDURE`...), the
+  DDL joins the transaction and waits for **Commit** with them, so fbadmin never commits your data
+  behind your back. Turn this off in **Preferences → General** to keep DDL in the transaction too.
 - **Auto-commit on**: each statement is committed when it succeeds. A failed statement
   is rolled back.
 - The **Auto-commit** button switches between the two, and fbadmin remembers your last choice for new tabs.

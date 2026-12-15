@@ -3065,6 +3065,7 @@
   "Wire compression": "Compresie pe rețea",
   "Wire encryption": "Criptare pe rețea",
   "With DISTINCT, Firebird requires ORDER BY columns to be in the output.": "Cu DISTINCT, Firebird cere ca coloanele din ORDER BY să fie în ieșire.",
+  "With auto-commit off, commit CREATE / ALTER / DROP at once (like isql AUTODDL)": "Cu auto-commit oprit, confirmă imediat CREATE / ALTER / DROP (ca AUTODDL din isql)",
   "With history on, the check-up also compares cache misses and lock waits over the last hour, and finds statements that got slower (query regressions) and missing indices.": "Cu istoricul pornit, verificarea compară și ratările de cache și așteptările la blocări din ultima oră și găsește instrucțiunile care au devenit mai lente (regresii ale interogărilor) și indecșii lipsă.",
   "With the backup key that encrypts (Schedules → Backup encryption)": "Cu cheia de backup care criptează (Programe → Criptare backup-uri)",
   "Withdraw": "Retragere",

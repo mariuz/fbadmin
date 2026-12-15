@@ -68,6 +68,7 @@ export function PreferencesDialog() {
           </select>
           <span />
           <label className="check"><input type="checkbox" checked={p.confirmUnfiltered} onChange={(e) => set("confirmUnfiltered", e.target.checked)} /> {t("Ask before an UPDATE or DELETE without WHERE")}</label>
+          <label className="check"><input type="checkbox" checked={p.autoDdl} onChange={(e) => set("autoDdl", e.target.checked)} /> {t("With auto-commit off, commit CREATE / ALTER / DROP at once (like isql AUTODDL)")}</label>
         </div>
       )}
       {tab === "editor" && (
