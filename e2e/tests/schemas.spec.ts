@@ -90,6 +90,10 @@ test("the Query Tool opens in the selected schema and can switch", async () => {
   await expect(qt.locator(".qt-out table")).toContainText("in app");
   const picker = qt.locator("label", { hasText: "Schema" }).locator("select");
   await expect(picker).toHaveValue("APP");
+  // auto-commit is off by default (#20): the schema changes once the transaction is over
+  await expect(picker).toBeDisabled();
+  await qt.locator("button", { hasText: /^Rollback$/ }).click();
+  await expect(picker).toBeEnabled();
   await picker.selectOption("PUBLIC");
   await expect(picker).toHaveValue("PUBLIC");
   await setEditor(page, qt, "SELECT COUNT(*) AS N FROM ONLY_PUB");

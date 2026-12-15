@@ -6,7 +6,7 @@ import { errMsg, keys, useApp } from "../context";
 import type { ScriptResult, SessionOptions, StatementResult } from "../types";
 import { Modal } from "./Modal";
 import { PlanDiff, PlanGraph } from "./PlanGraph";
-import { getPrefs } from "../prefs";
+import { getPrefs, setPrefs } from "../prefs";
 import { N_, t } from "../i18n";
 import { AI_TASKS, AssistantPane, askAi, useAiStatus } from "./Assistant";
 import { ResultGrid, download } from "./ResultGrid";
@@ -179,7 +179,7 @@ function StatsTable(props: { stats: Record<string, number> }) {
 
 // ------------------------------------------------------------ query tool
 /** Firebird 6: first schema of the session search path, selectable. */
-function SchemaPicker(props: { serverId: string; dbId: string; searchPath?: string | null; onChange: (schema: string) => void }) {
+function SchemaPicker(props: { serverId: string; dbId: string; searchPath?: string | null; disabled?: boolean; onChange: (schema: string) => void }) {
   const [schemas, setSchemas] = useState<string[]>([]);
   useEffect(() => {
     api.schemas(props.serverId, props.dbId).then((r) => setSchemas(r.schemas.map((s) => s.name))).catch(() => setSchemas([]));
@@ -187,8 +187,9 @@ function SchemaPicker(props: { serverId: string; dbId: string; searchPath?: stri
   const m = /^\s*(?:"((?:[^"]|"")+)"|([^,\s]+))/.exec(props.searchPath ?? "");
   const current = m ? (m[1]?.replace(/""/g, '"') ?? m[2]) : "";
   return (
-    <label title={t("Search path: {path}", { path: props.searchPath ?? "" })}>{t("Schema")}
-      <select className="text" value={current} onChange={(e) => props.onChange(e.target.value)}>
+    <label title={props.disabled ? t("Commit or roll back the open transaction before changing the schema")
+      : t("Search path: {path}", { path: props.searchPath ?? "" })}>{t("Schema")}
+      <select className="text" value={current} disabled={props.disabled} onChange={(e) => props.onChange(e.target.value)}>
         {!schemas.includes(current) && <option value={current}>{current}</option>}
         {schemas.map((s) => <option key={s} value={s}>{s}</option>)}
       </select>
@@ -205,7 +206,8 @@ export function QueryTool(props: { serverId: string; dbId: string; schema?: stri
   const [running, setRunning] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
-  const [autocommit, setAutocommit] = useState(true);
+  // off unless the user chose otherwise: an UPDATE waits for Commit, as in isql and FlameRobin (issue #20)
+  const [autocommit, setAutocommit] = useState(() => getPrefs().autocommit);
   const [txOpen, setTxOpen] = useState(false);
   // leaving the page with an open transaction asks first (connstate, issue #9)
   const txKey = useRef(`qt-${Math.random().toString(36).slice(2)}`).current;
@@ -581,7 +583,7 @@ export function QueryTool(props: { serverId: string; dbId: string; schema?: stri
             }}>{t("Profile")}</button>
         )}
         <span className="sep" />
-        <button className={"btn" + (autocommit ? " on" : "")} onClick={() => setAutocommit(!autocommit)} title={t("Commit after every statement")}>
+        <button className={"btn" + (autocommit ? " on" : "")} onClick={() => { setAutocommit(!autocommit); setPrefs({ autocommit: !autocommit }); }} title={t("Commit after every statement")}>
           {autocommit ? t("Auto-commit on") : t("Auto-commit off")}
         </button>
         <button className="btn" disabled={!txOpen} onClick={() => txAction("commit")}>{t("Commit")}</button>
@@ -595,7 +597,7 @@ export function QueryTool(props: { serverId: string; dbId: string; schema?: stri
           )}
         </div>
         {options && options.engine_major >= 6 && session && (
-          <SchemaPicker serverId={props.serverId} dbId={props.dbId} searchPath={options.search_path}
+          <SchemaPicker serverId={props.serverId} dbId={props.dbId} searchPath={options.search_path} disabled={txOpen}
             onChange={async (schema) => {
               try {
                 setOptions(await api.setOptions(session, { search_schema: schema }));

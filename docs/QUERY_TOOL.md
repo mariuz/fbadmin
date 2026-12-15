@@ -67,13 +67,27 @@ as you wrote them.
 
 Each Query Tool tab has its own attachment and transaction.
 
+- **Auto-commit off** (the default): work stays in an open transaction, shown in the status bar as
+  *Transaction open — commit or rollback*, until you press **Commit** or **Rollback**, or run
+  `COMMIT;` / `ROLLBACK;` in the script. This is how isql, FlameRobin and IBExpert work: an `UPDATE` or
+  `DELETE` with a missing `WHERE` can still be rolled back. Other connections, and the object tree,
+  see changes and new objects only after the commit.
 - **Auto-commit on**: each statement is committed when it succeeds. A failed statement
   is rolled back.
-- **Auto-commit off**: work stays in an open transaction (shown in the status bar) until
-  you press **Commit** or **Rollback**, or run `COMMIT;` / `ROLLBACK;` in the script.
+- The **Auto-commit** button switches between the two. fbadmin remembers your last choice for new
+  tabs. You can also set it under **Preferences → General → New Query Tool tabs start with
+  auto-commit on**. The choice is stored in the browser, per user and device.
+- An open transaction is never left behind:
+  - closing the tab rolls it back and closes the attachment;
+  - leaving the page asks first;
+  - a session idle for longer than `FBADMIN_SESSION_IDLE_TIMEOUT` seconds (1 hour by default) is
+    rolled back and closed.
+
+  Commit or roll back promptly anyway: in Firebird, an open read-write transaction holds back
+  garbage collection.
+- While a transaction is open, the transaction settings and (Firebird 6) the schema can't be changed.
 - The settings menu (labelled with the current isolation) sets isolation, read-only, lock
-  resolution (wait / no wait), lock timeout, and statement timeout (Firebird 4+). These
-  can only change while no transaction is open.
+  resolution (wait / no wait), lock timeout, and statement timeout (Firebird 4+).
 
 ## Large results
 

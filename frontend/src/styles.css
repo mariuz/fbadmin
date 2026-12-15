@@ -193,7 +193,7 @@ table.kv td:first-child { color: var(--muted); width: 230px; white-space: nowrap
 .messages { padding: 8px 12px; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; }
 .messages .stmt { padding: 6px 0; border-bottom: 1px dashed var(--border); }
 .status { display: flex; gap: 14px; padding: 4px 10px; border-top: 1px solid var(--border); background: var(--panel-2); color: var(--muted); font-size: 12px; flex: none; }
-.status .tx { color: var(--warn); font-weight: 600; }
+.status .tx { color: color-mix(in srgb, var(--warn) 70%, var(--text)); font-weight: 600; } /* --warn alone is too light on the status bar */
 .history-item { padding: 8px 12px; border-bottom: 1px solid var(--border); cursor: pointer; }
 .history-item:hover { background: var(--hover); }
 .history-item pre { margin: 4px 0 0; max-height: 60px; overflow: hidden; }

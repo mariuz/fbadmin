@@ -8,6 +8,8 @@ export interface Prefs {
   nullDisplay: string;
   dateFormat: "iso" | "locale";
   confirmDrop: boolean;
+  /** new Query Tool tabs start with auto-commit on (off by default, as in isql and FlameRobin; issue #20) */
+  autocommit: boolean;
   minimap: boolean;
   /** action id -> CodeMirror key spec, e.g. { execute: "Mod-Enter" } */
   keys: Record<string, string>;
@@ -22,6 +24,7 @@ export const DEFAULT_PREFS: Prefs = {
   nullDisplay: "null",
   dateFormat: "iso",
   confirmDrop: true,
+  autocommit: false,
   minimap: false,
   keys: {},
   macros: [],

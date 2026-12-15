@@ -59,6 +59,8 @@ export function PreferencesDialog() {
           </select>
           <span />
           <label className="check"><input type="checkbox" checked={p.confirmDrop} onChange={(e) => set("confirmDrop", e.target.checked)} /> {t("Ask before dropping objects")}</label>
+          <span />
+          <label className="check"><input type="checkbox" checked={p.autocommit} onChange={(e) => set("autocommit", e.target.checked)} /> {t("New Query Tool tabs start with auto-commit on")}</label>
         </div>
       )}
       {tab === "editor" && (

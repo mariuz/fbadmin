@@ -83,6 +83,9 @@ test("tag a database production and confirm changes", async () => {
   await confirm.getByRole("button", { name: "Run on salesdb" }).click();
   await expect(confirm).toHaveCount(0);
   await expect(qt).toContainText("1 row(s) affected");
+  // auto-commit is off by default (#20): the insert waits for Commit
+  await qt.locator("button", { hasText: /^Commit$/ }).click();
+  await expect(qt.locator("button", { hasText: /^Commit$/ })).toBeDisabled();
 
   // DDL: the database name must be typed; cancelling runs nothing
   await setEditor(page, qt, "DROP TABLE ORDERS");
