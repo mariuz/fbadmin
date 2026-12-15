@@ -8,8 +8,11 @@ export interface Prefs {
   nullDisplay: string;
   dateFormat: "iso" | "locale";
   confirmDrop: boolean;
-  /** new Query Tool tabs start with auto-commit on (off by default, as in isql and FlameRobin; issue #20) */
-  autocommit: boolean;
+  /** new Query Tool tabs start with auto-commit on or off; null: the administrator's default
+   * (`FBADMIN_DEFAULT_AUTOCOMMIT`, off unless set). Production databases always start off (issue #20). */
+  autocommit: boolean | null;
+  /** ask before an UPDATE or DELETE without WHERE runs (issue #20) */
+  confirmUnfiltered: boolean;
   minimap: boolean;
   /** action id -> CodeMirror key spec, e.g. { execute: "Mod-Enter" } */
   keys: Record<string, string>;
@@ -24,7 +27,8 @@ export const DEFAULT_PREFS: Prefs = {
   nullDisplay: "null",
   dateFormat: "iso",
   confirmDrop: true,
-  autocommit: false,
+  autocommit: null,
+  confirmUnfiltered: true,
   minimap: false,
   keys: {},
   macros: [],

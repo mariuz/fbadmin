@@ -2494,6 +2494,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/query/sessions/{sid}/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Session State */
+        get: operations["session_state_api_query_sessions__sid__state_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/query/sessions/{sid}/unfiltered": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unfiltered */
+        post: operations["unfiltered_api_query_sessions__sid__unfiltered_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/replication/conf": {
         parameters: {
             query?: never;
@@ -7352,7 +7386,7 @@ export interface components {
             /** Out Of Order */
             out_of_order?: boolean | null;
             /** Scripts */
-            scripts?: components["schemas"]["ScriptIn"][] | null;
+            scripts?: components["schemas"]["fbadmin__api__migrations__ScriptIn"][] | null;
             /** Source Ref */
             source_ref?: string | null;
             /** Target */
@@ -8243,13 +8277,6 @@ export interface components {
             /** Verify Path */
             verify_path?: string | null;
         };
-        /** ScriptIn */
-        ScriptIn: {
-            /** Name */
-            name: string;
-            /** Sql */
-            sql: string;
-        };
         /** ScriptItem */
         ScriptItem: {
             /** Name */
@@ -9126,7 +9153,7 @@ export interface components {
             /** Out Of Order */
             out_of_order?: boolean | null;
             /** Scripts */
-            scripts?: components["schemas"]["ScriptIn"][] | null;
+            scripts?: components["schemas"]["fbadmin__api__migrations__ScriptIn"][] | null;
             /**
              * Skip Dry Run
              * @default false
@@ -9146,11 +9173,18 @@ export interface components {
             /** Scratch */
             scratch?: string | null;
             /** Scripts */
-            scripts?: components["schemas"]["ScriptIn"][] | null;
+            scripts?: components["schemas"]["fbadmin__api__migrations__ScriptIn"][] | null;
             /** Source Ref */
             source_ref?: string | null;
             /** Target */
             target?: string | null;
+        };
+        /** ScriptIn */
+        fbadmin__api__migrations__ScriptIn: {
+            /** Name */
+            name: string;
+            /** Sql */
+            sql: string;
         };
         /** SettingsIn */
         fbadmin__api__monitoring__SettingsIn: {
@@ -9418,6 +9452,11 @@ export interface components {
             template?: string;
             /** Time Threshold */
             time_threshold?: number | null;
+        };
+        /** ScriptIn */
+        fbadmin__api__tx_safety__ScriptIn: {
+            /** Sql */
+            sql: string;
         };
         /** CheckIn */
         fbadmin__api__upgrade__CheckIn: {
@@ -14662,6 +14701,72 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    session_state_api_query_sessions__sid__state_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unfiltered_api_query_sessions__sid__unfiltered_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["fbadmin__api__tx_safety__ScriptIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

@@ -134,6 +134,24 @@ export function getQueryToolActions() {
   return queryToolActions;
 }
 
+// --- Query Tool: checks before a script runs ------------------------------------------
+export interface BeforeExecuteContext {
+  app: import("./context").AppApi;
+  serverId: string;
+  dbId: string;
+  sessionId: string;
+  sql: string;
+}
+/** Resolves to null to go on, or to the message shown instead of running ("Not run: ..."). */
+export type BeforeExecute = (ctx: BeforeExecuteContext) => Promise<string | null>;
+const beforeExecute: BeforeExecute[] = [];
+export function registerBeforeExecute(fn: BeforeExecute) {
+  beforeExecute.push(fn);
+}
+export function getBeforeExecute() {
+  return beforeExecute;
+}
+
 // --- Query Tool result views (shown next to the grid: Grid | Chart | …) ----------
 export interface ResultViewContext {
   columns: import("./types").ColumnInfo[];

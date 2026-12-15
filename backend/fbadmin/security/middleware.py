@@ -322,7 +322,7 @@ class SecurityMiddleware:
         sess = None
         m = _SESS.match(path)
         if m:
-            sess = st.manager.session(m.group(1))
+            sess = st.manager.session(m.group(1), touch=False)
             server_id, db_id = sess.server_id, sess.db_id
         else:
             m = _SRV.match(path)

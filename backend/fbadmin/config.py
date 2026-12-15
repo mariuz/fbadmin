@@ -25,6 +25,15 @@ class Settings:
     session_idle_timeout: int = field(
         default_factory=lambda: int(os.environ.get("FBADMIN_SESSION_IDLE_TIMEOUT", "3600"))
     )
+    # An open Query Tool transaction idle for this many seconds is rolled back (0: never). In Firebird an open
+    # read-write transaction holds back garbage collection (issue #20).
+    transaction_idle_timeout: int = field(
+        default_factory=lambda: int(os.environ.get("FBADMIN_TRANSACTION_IDLE_TIMEOUT", "900"))
+    )
+    # Auto-commit of new Query Tool tabs until a user chooses (issue #20); production databases are always off.
+    default_autocommit: bool = field(
+        default_factory=lambda: os.environ.get("FBADMIN_DEFAULT_AUTOCOMMIT", "0").strip().lower() in ("1", "true", "yes", "on")
+    )
 
     @property
     def servers_file(self) -> Path:

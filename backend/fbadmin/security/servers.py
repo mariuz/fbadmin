@@ -457,6 +457,9 @@ class UserScopedManager(_PerUser):
             self.on_reap()
         return sum(m.reap_idle(max_idle) for m in self.all())
 
+    def rollback_idle_transactions(self, max_idle: int) -> int:
+        return sum(m.rollback_idle_transactions(max_idle) for m in self.all())
+
     def close_all(self) -> None:
         for m in self.all():
             m.close_all()

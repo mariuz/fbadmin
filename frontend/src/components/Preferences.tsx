@@ -59,8 +59,15 @@ export function PreferencesDialog() {
           </select>
           <span />
           <label className="check"><input type="checkbox" checked={p.confirmDrop} onChange={(e) => set("confirmDrop", e.target.checked)} /> {t("Ask before dropping objects")}</label>
+          <label className="l" htmlFor="pref-autocommit">{t("Auto-commit in new Query Tool tabs")}</label>
+          <select id="pref-autocommit" className="text" value={p.autocommit === null ? "" : p.autocommit ? "on" : "off"}
+            onChange={(e) => set("autocommit", e.target.value === "" ? null : e.target.value === "on")}>
+            <option value="">{t("Server default")}</option>
+            <option value="off">{t("Off: changes wait for Commit")}</option>
+            <option value="on">{t("On: each statement is committed")}</option>
+          </select>
           <span />
-          <label className="check"><input type="checkbox" checked={p.autocommit} onChange={(e) => set("autocommit", e.target.checked)} /> {t("New Query Tool tabs start with auto-commit on")}</label>
+          <label className="check"><input type="checkbox" checked={p.confirmUnfiltered} onChange={(e) => set("confirmUnfiltered", e.target.checked)} /> {t("Ask before an UPDATE or DELETE without WHERE")}</label>
         </div>
       )}
       {tab === "editor" && (

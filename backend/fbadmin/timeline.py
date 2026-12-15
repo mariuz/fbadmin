@@ -272,7 +272,7 @@ def _match(method: str, path: str) -> _Match | None:
         try:
             from .api.deps import get_state
 
-            sess = get_state().manager.session(m.group(1))
+            sess = get_state().manager.session(m.group(1), touch=False)
             return _Match(sess.server_id, sess.db_id, "schema", "ddl", "DDL", needs_response=True)
         except Exception:  # noqa: BLE001
             return None

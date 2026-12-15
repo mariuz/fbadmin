@@ -28,6 +28,8 @@ fbadmin-desktop [--port PORT] [--browser] [--log-level LEVEL]
 | `FBADMIN_MAX_ROWS` | `1000` | Default row limit per query result |
 | `FBADMIN_MCP_WRITES` | `0` | `1`: the MCP tool `run_sql` may commit changes when the assistant asks for `read_only: false` (otherwise MCP SQL is always read-only; [MCP](../MCP.md)) |
 | `FBADMIN_SESSION_IDLE_TIMEOUT` | `3600` | Seconds before an idle Query Tool connection is closed |
+| `FBADMIN_TRANSACTION_IDLE_TIMEOUT` | `900` | Seconds before an open Query Tool transaction without activity is rolled back; the tab stays connected and is told. `0`: never ([Transactions](../QUERY_TOOL.md#safety-nets)) |
+| `FBADMIN_DEFAULT_AUTOCOMMIT` | `0` | `1`: new Query Tool tabs start with auto-commit on for users who have not chosen in Preferences. Databases tagged production always start off ([Transactions](../QUERY_TOOL.md#transactions)) |
 | `FBADMIN_LOG_LEVEL` | `info` | Same as `--log-level` |
 | `FBADMIN_LOG_FORMAT` | `text` | `json` for structured logs (same as `--log-format`) |
 | `FBADMIN_ACCESS_LOG` | `1` | `0` turns off the per-request log |

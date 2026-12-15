@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { activeSchemaOf, api, setActiveSchema, setDisconnectedHandler, setPasswordHandler } from "./api";
-import { affected, onDisconnected, startTabTracking } from "./connstate";
+import { affected, hasOpenTransaction, onDisconnected, startTabTracking } from "./connstate";
+import { CloseWithTransaction } from "./features/tx-safety/CloseWithTransaction";
 import { AppCtx, errMsg, selectionKey, type AppApi, type WorkTab } from "./context";
 import type { ObjectDetail, Selection, Server } from "./types";
 import { Tree } from "./components/Tree";
@@ -105,7 +106,16 @@ export default function App() {
     closeDrawer(); // phone: show the tab that was just opened
   }, []);
 
-  const closeTab = useCallback((id: string) => {
+  const tabsNow = useRef<WorkTab[]>([]);
+  tabsNow.current = tabs;
+  const closeTab = useCallback((id: string, force = false) => {
+    // a Query Tool with an open transaction asks first: closing it rolls the transaction back (issue #20)
+    if (!force && hasOpenTransaction(id)) {
+      const title = tabsNow.current.find((tb) => tb.id === id)?.title ?? "";
+      setDialog(<CloseWithTransaction title={title} onClose={() => setDialog(null)}
+        onConfirm={() => { setDialog(null); closeTab(id, true); }} />);
+      return;
+    }
     setTabs((cur) => {
       const idx = cur.findIndex((tb) => tb.id === id);
       const next = cur.filter((tb) => tb.id !== id);
@@ -416,7 +426,7 @@ export default function App() {
               {tabs.map((tab) => (
                 <div key={tab.id} className={"tab-pane feature" + (active === tab.id ? "" : " hidden")} style={{ overflow: "hidden" }} {...paneProps(tab.id)}>
                   <Suspense fallback={<div className="empty">{t("Loading…")}</div>}>
-                  {tab.kind === "query" && <QueryTool serverId={tab.serverId!} dbId={tab.dbId!} schema={tab.schema} initialSql={tab.initialSql} autorun={tab.autorun} visible={active === tab.id} />}
+                  {tab.kind === "query" && <QueryTool tabId={tab.id} serverId={tab.serverId!} dbId={tab.dbId!} schema={tab.schema} initialSql={tab.initialSql} autorun={tab.autorun} visible={active === tab.id} />}
                   {tab.kind === "data" && <DataView serverId={tab.serverId!} dbId={tab.dbId!} otype={tab.otype!} name={tab.name!} showFilter={tab.initialSql === "filter"} />}
                   {tab.kind === "monitor" && <Monitor serverId={tab.serverId!} dbId={tab.dbId!} visible={active === tab.id} />}
                   {tab.kind === "jobs" && <JobsPanel visible={active === tab.id} />}

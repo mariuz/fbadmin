@@ -291,3 +291,8 @@ table.grid th.corner { cursor: pointer; }
   background: var(--panel);
 }
 .cm-signature b { color: var(--accent); }
+
+/* UPDATE / DELETE without WHERE confirmation (features/tx-safety) */
+.unfiltered { margin: 0; padding-left: 18px; }
+.unfiltered li { margin-bottom: 10px; }
+.unfiltered pre { margin: 4px 0 0; max-height: 120px; overflow: auto; }

@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { EditorView } from "@codemirror/view";
 import { setOpenTransaction } from "../connstate";
-import { api, setActiveSchema } from "../api";
+import { api, ApiError, request, setActiveSchema } from "../api";
 import { errMsg, keys, useApp } from "../context";
 import type { ScriptResult, SessionOptions, StatementResult } from "../types";
 import { Modal } from "./Modal";
 import { PlanDiff, PlanGraph } from "./PlanGraph";
 import { getPrefs, setPrefs } from "../prefs";
+import { getBeforeExecute } from "../registry";
 import { N_, t } from "../i18n";
 import { AI_TASKS, AssistantPane, askAi, useAiStatus } from "./Assistant";
 import { ResultGrid, download } from "./ResultGrid";
@@ -197,8 +198,10 @@ function SchemaPicker(props: { serverId: string; dbId: string; searchPath?: stri
   );
 }
 
-export function QueryTool(props: { serverId: string; dbId: string; schema?: string; initialSql?: string; autorun?: boolean; visible: boolean }) {
+export function QueryTool(props: { serverId: string; dbId: string; schema?: string; initialSql?: string; autorun?: boolean; visible: boolean; tabId?: string }) {
   const app = useApp();
+  // issue #20: a production database always starts with auto-commit off, and switching it there is not remembered
+  const production = app.servers.find((s) => s.id === props.serverId)?.databases.find((d) => d.id === props.dbId)?.tag === "production";
   const [sql, setSql] = useState(props.initialSql ?? "");
   const [session, setSession] = useState<string | null>(null);
   const [options, setOptions] = useState<SessionOptions | null>(null);
@@ -207,12 +210,30 @@ export function QueryTool(props: { serverId: string; dbId: string; schema?: stri
   const [refused, setRefused] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   // off unless the user chose otherwise: an UPDATE waits for Commit, as in isql and FlameRobin (issue #20)
-  const [autocommit, setAutocommit] = useState(() => getPrefs().autocommit);
+  const [autocommit, setAutocommit] = useState(() => !production && getPrefs().autocommit === true);
+  const idleTimeout = useRef(0);
+  const idleNotified = useRef(false);
   const [txOpen, setTxOpen] = useState(false);
   // leaving the page with an open transaction asks first (connstate, issue #9)
-  const txKey = useRef(`qt-${Math.random().toString(36).slice(2)}`).current;
+  const txKey = useRef(props.tabId ?? `qt-${Math.random().toString(36).slice(2)}`).current;
   useEffect(() => { setOpenTransaction(txKey, txOpen); }, [txOpen]);
   useEffect(() => () => setOpenTransaction(txKey, false), []);
+  // an open transaction idle longer than FBADMIN_TRANSACTION_IDLE_TIMEOUT is rolled back by the server: say so
+  useEffect(() => {
+    if (!txOpen || !session || !idleTimeout.current) return;
+    const timer = setInterval(() => {
+      request<{ transaction_open: boolean; idle_rollback: string | null }>("GET", `/api/query/sessions/${session}/state`)
+        .then((st) => {
+          if (st.transaction_open || !st.idle_rollback) return;
+          setTxOpen(false);
+          idleNotified.current = true;
+          app.toast(t("The open transaction was rolled back after {n} minutes without activity: nothing was committed",
+            { n: Math.max(1, Math.round(idleTimeout.current / 60)) }), "error");
+        })
+        .catch(() => {});
+    }, 30_000);
+    return () => clearInterval(timer);
+  }, [txOpen, session]);
   const [maxRows, setMaxRows] = useState(1000); // 0: execute and fetch all (issue #5)
   const [execMenu, setExecMenu] = useState(false);
   const [fetchingAll, setFetchingAll] = useState(false);
@@ -252,6 +273,9 @@ export function QueryTool(props: { serverId: string; dbId: string; schema?: stri
       sessionRef.current = r.session_id;
       setSession(r.session_id);
       setOptions(r.options);
+      idleTimeout.current = r.defaults?.transaction_idle_timeout ?? 0;
+      // no choice of the user's yet: the administrator's default (FBADMIN_DEFAULT_AUTOCOMMIT)
+      if (!production && getPrefs().autocommit === null && r.defaults) setAutocommit(r.defaults.autocommit);
       return r.session_id;
     }).finally(() => { opening.current = null; });
     return opening.current;
@@ -306,6 +330,18 @@ export function QueryTool(props: { serverId: string; dbId: string; schema?: stri
         params = vals;
       }
     } catch { /* analysis is best-effort */ }
+    // checks before running (e.g. UPDATE / DELETE without WHERE, features/tx-safety)
+    for (const check of getBeforeExecute()) {
+      let refusal: string | null = null;
+      try {
+        refusal = await check({ app, serverId: props.serverId, dbId: props.dbId, sessionId: await ensureSession(), sql: q });
+      } catch { /* a failed check does not block */ }
+      if (refusal) {
+        setResult({ results: [], error: { message: refusal, index: 0, line: 0, sql: q }, elapsed_ms: 0, transaction_open: txOpen });
+        setPane("messages");
+        return;
+      }
+    }
     setRunning(true);
     setPlan(null);
     setRefused(null);
@@ -325,6 +361,8 @@ export function QueryTool(props: { serverId: string; dbId: string; schema?: stri
       }
       setResult(r);
       setTxOpen(r.transaction_open);
+      if (r.idle_rollback && !idleNotified.current) app.toast(t("The previous transaction was rolled back: it was idle too long"), "error");
+      idleNotified.current = false;
       if (everything && r.cursor_open && !r.error) {
         const last = r.results.filter((x) => x.kind === "select").slice(-1)[0];
         void fetchAll(last?.rows ?? [], sid);
@@ -453,6 +491,7 @@ export function QueryTool(props: { serverId: string; dbId: string; schema?: stri
       app.toast(what === "commit" ? t("Transaction committed") : t("Transaction rolled back"));
       if (what === "commit") app.invalidate(keys.db(props.serverId, props.dbId));
     } catch (e) {
+      if (e instanceof ApiError && e.status === 409) setTxOpen(false); // rolled back while idle: nothing to commit
       app.toast(errMsg(e), "error");
     }
   };
@@ -583,7 +622,7 @@ export function QueryTool(props: { serverId: string; dbId: string; schema?: stri
             }}>{t("Profile")}</button>
         )}
         <span className="sep" />
-        <button className={"btn" + (autocommit ? " on" : "")} onClick={() => { setAutocommit(!autocommit); setPrefs({ autocommit: !autocommit }); }} title={t("Commit after every statement")}>
+        <button className={"btn" + (autocommit ? " on" : "")} onClick={() => { setAutocommit(!autocommit); if (!production) setPrefs({ autocommit: !autocommit }); }} title={production ? t("Production database: Query Tool tabs start with auto-commit off") : t("Commit after every statement")}>
           {autocommit ? t("Auto-commit on") : t("Auto-commit off")}
         </button>
         <button className="btn" disabled={!txOpen} onClick={() => txAction("commit")}>{t("Commit")}</button>

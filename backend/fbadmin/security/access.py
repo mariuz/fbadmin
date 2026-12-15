@@ -678,7 +678,7 @@ def request_needs(st, method: str, path: str, query: str, body: bytes) -> list[N
     m = _QSESS.match(path)
     if m:
         try:
-            sess = st.manager.session(m.group(1))
+            sess = st.manager.session(m.group(1), touch=False)
         except KeyError:
             return None  # the endpoint answers 404
         need = Need(sess.server_id, sess.db_id, READ)

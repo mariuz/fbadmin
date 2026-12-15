@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ..config import settings
@@ -64,7 +64,15 @@ def params(body: ExplainIn):
 def open_session(body: SessionIn):
     sid, sess = get_state().manager.open_session(body.server_id, body.database_id)
     with sess.lock:
-        return {"session_id": sid, "options": {**sess.options(), "search_path": sess.current_search_path()}}
+        return {"session_id": sid, "options": {**sess.options(), "search_path": sess.current_search_path()},
+                "defaults": {"autocommit": settings.default_autocommit,
+                             "transaction_idle_timeout": settings.transaction_idle_timeout}}
+
+
+def idle_rollback_message(seconds: int) -> str:
+    minutes = max(1, round(seconds / 60))
+    return (f"The open transaction was rolled back after {minutes} minute(s) without activity "
+            "(FBADMIN_TRANSACTION_IDLE_TIMEOUT); its changes were not committed.")
 
 
 @router.get("/sessions/{sid}/options")
@@ -91,6 +99,8 @@ def execute(sid: str, body: ExecuteIn):
     st = get_state()
     sess = st.manager.session(sid)
     with sess.lock:
+        idle = sess.idle_rollback
+        sess.idle_rollback = None
         # switching to autocommit with pending work keeps the transaction open
         autocommit = body.autocommit and not sess.dirty
         max_rows = min(body.max_rows or settings.max_rows, 100000)
@@ -104,6 +114,8 @@ def execute(sid: str, body: ExecuteIn):
     schema_history.after_sql(sess.server_id, sess.db_id, body.sql, res["transaction_open"])
     st.manager.after_sql(sess.server_id, sess.db_id, body.sql)
     regressions.after_sql(sess.server_id, sess.db_id, res)  # query regression tracking (tracked databases)
+    if idle is not None:
+        res["idle_rollback"] = idle_rollback_message(idle)
     return res
 
 
@@ -142,6 +154,11 @@ def explain_plan(sid: str, body: ExplainIn):
 def commit(sid: str):
     sess = get_state().manager.session(sid)
     with sess.lock:
+        if sess.idle_rollback is not None and not sess.dirty:
+            # nothing to commit: say so instead of reporting a commit (issue #20)
+            msg = idle_rollback_message(sess.idle_rollback)
+            sess.idle_rollback = None
+            raise HTTPException(409, msg)
         sess.cursor_commit = False
         sess.close_cursor()
         end_transaction(sess.conn, commit=True)
@@ -154,6 +171,7 @@ def commit(sid: str):
 def rollback(sid: str):
     sess = get_state().manager.session(sid)
     with sess.lock:
+        sess.idle_rollback = None
         sess.cursor_commit = False
         sess.close_cursor()
         end_transaction(sess.conn, commit=False)

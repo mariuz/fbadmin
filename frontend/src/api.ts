@@ -182,7 +182,8 @@ export const api = {
   /** ``schema`` (Firebird 6) becomes the search path of the new session. */
   openSession: (server_id: string, database_id: string, schema?: string) =>
     withSchema(server_id, database_id, schema, () =>
-      request<{ session_id: string; options: SessionOptions }>("POST", "/api/query/sessions", { server_id, database_id })),
+      request<{ session_id: string; options: SessionOptions; defaults?: { autocommit: boolean; transaction_idle_timeout: number } }>(
+        "POST", "/api/query/sessions", { server_id, database_id })),
   runQuery: (sess: string, body: In["fbadmin__api__query__ExecuteIn"]) => request<ScriptResult>("POST", `/api/query/sessions/${sess}/execute`, body),
   fetchMore: (sess: string, rows: number) =>
     request<{ rows: unknown[][]; has_more: boolean; transaction_open: boolean }>("POST", `/api/query/sessions/${sess}/fetch`, { rows }),

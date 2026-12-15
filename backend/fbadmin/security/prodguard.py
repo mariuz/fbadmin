@@ -60,7 +60,7 @@ def _target(st, path: str) -> tuple[str, str, str] | None:
     m = _SESS.match(path)
     if m:
         try:
-            sess = st.manager.session(m.group(1))
+            sess = st.manager.session(m.group(1), touch=False)
         except Exception:  # noqa: BLE001 - unknown session: the endpoint answers
             return None
         return sess.server_id, sess.db_id, "/execute"

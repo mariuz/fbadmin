@@ -379,13 +379,15 @@ class ConnectionManager:
             self._sessions[sid] = sess
         return sid, sess
 
-    def session(self, sid: str) -> QuerySession:
+    def session(self, sid: str, touch: bool = True) -> QuerySession:
+        """The session ``sid``; ``touch=False`` reads it without counting as activity (a status poll)."""
         with self._lock:
             try:
                 sess = self._sessions[sid]
             except KeyError:
                 raise KeyError(f"Unknown or expired query session {sid!r}") from None
-        sess.last_used = time.time()
+        if touch:
+            sess.last_used = time.time()
         return sess
 
     def close_session(self, sid: str) -> None:
@@ -393,6 +395,31 @@ class ConnectionManager:
             sess = self._sessions.pop(sid, None)
         if sess:
             self._end_session(sess)
+
+    def rollback_idle_transactions(self, max_idle: int) -> int:
+        """Roll back Query Tool transactions (or open cursors) idle for more than ``max_idle`` seconds; the session
+        stays open and remembers it, so a later Commit is refused instead of committing nothing (issue #20)."""
+        if max_idle <= 0:
+            return 0
+        now = time.time()
+        with self._lock:
+            idle = [v for v in self._sessions.values()
+                    if (v.dirty or v.cursor is not None) and now - v.last_used > max_idle]
+        n = 0
+        for sess in idle:
+            if not sess.lock.acquire(blocking=False):
+                continue
+            try:
+                sess.cursor_commit = False
+                sess.close_cursor()
+                _safe_rollback(sess.conn)
+                if sess.dirty:
+                    sess.idle_rollback = int(now - sess.last_used)
+                    n += 1
+                sess.dirty = False
+            finally:
+                sess.lock.release()
+        return n
 
     def reap_idle(self, max_idle: int) -> int:
         now = time.time()

@@ -94,6 +94,8 @@ class QuerySession:
     cursor_columns: int = 0
     cursor_commit: bool = False  # commit once the cursor is closed (auto-commit mode)
     cursor_pending: list = field(default_factory=list)  # rows read ahead but not yet sent
+    # set when fbadmin rolled back a transaction left idle (seconds idle), until the user hears of it (issue #20)
+    idle_rollback: int | None = None
 
     def close_cursor(self) -> None:
         if self.cursor is not None:

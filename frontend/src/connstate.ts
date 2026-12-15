@@ -34,6 +34,10 @@ export function setOpenTransaction(key: string, open: boolean) {
   if (open) openTx.add(key);
   else openTx.delete(key);
 }
+/** Whether the work tab ``key`` (a Query Tool) has an open transaction: closing it asks first (issue #20). */
+export function hasOpenTransaction(key: string): boolean {
+  return openTx.has(key);
+}
 
 // --- this browser tab ---------------------------------------------------------------------
 function tabId(): string {

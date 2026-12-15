@@ -42,6 +42,9 @@ confirms; for DDL you also type the database's name. **Cancel** runs nothing.
 
 **In the VS Code extension** a modal dialog asks the same (DDL: type the name).
 
+**In the Query Tool** a production database also always opens with auto-commit off, so a confirmed change
+still waits for **Commit** ([Transactions](QUERY_TOOL.md#transactions)).
+
 **API clients and scripts** get HTTP 409 with `"code": "production_confirm"`, the statements and
 counts, and repeat the request with the header `X-Fbadmin-Confirm-Production: <database id>`
 to confirm. The header names one database, so a client cannot confirm everything blindly.

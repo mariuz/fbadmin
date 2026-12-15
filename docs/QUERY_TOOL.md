@@ -74,20 +74,37 @@ Each Query Tool tab has its own attachment and transaction.
   see changes and new objects only after the commit.
 - **Auto-commit on**: each statement is committed when it succeeds. A failed statement
   is rolled back.
-- The **Auto-commit** button switches between the two. fbadmin remembers your last choice for new
-  tabs. You can also set it under **Preferences → General → New Query Tool tabs start with
-  auto-commit on**. The choice is stored in the browser, per user and device.
-- An open transaction is never left behind:
-  - closing the tab rolls it back and closes the attachment;
-  - leaving the page asks first;
-  - a session idle for longer than `FBADMIN_SESSION_IDLE_TIMEOUT` seconds (1 hour by default) is
-    rolled back and closed.
-
-  Commit or roll back promptly anyway: in Firebird, an open read-write transaction holds back
-  garbage collection.
+- The **Auto-commit** button switches between the two, and fbadmin remembers your last choice for new tabs.
+  **Preferences → General → Auto-commit in new Query Tool tabs** sets it too. *Server default* follows
+  `FBADMIN_DEFAULT_AUTOCOMMIT` (off unless the administrator turns it on). The choice is stored in the
+  browser, per user and device.
+- A database [tagged production](PRODUCTION_GUARD.md) always opens with auto-commit off, whatever the
+  preference says. You can switch it on for one tab, but that choice is not remembered.
 - While a transaction is open, the transaction settings and (Firebird 6) the schema can't be changed.
 - The settings menu (labelled with the current isolation) sets isolation, read-only, lock
   resolution (wait / no wait), lock timeout, and statement timeout (Firebird 4+).
+
+### Safety nets
+
+- **`UPDATE` or `DELETE` without `WHERE`.** Before the script runs, fbadmin lists these statements and
+  the number of rows each would change. Nothing runs until you choose **Run anyway**; **Cancel** runs
+  nothing. The count is taken in the tab's own transaction, so it includes changes you haven't committed
+  yet, and it stops at 100,000 ("more than 100,000 rows"). A statement limited by `ROWS` is not asked
+  about. A `WHERE` that appears only inside a subquery doesn't count: `UPDATE T SET A = (SELECT ... WHERE ...)`
+  still changes every row. Turn the question off under **Preferences → General → Ask before an UPDATE or DELETE without
+  WHERE**.
+
+  ![The confirmation for an UPDATE without WHERE](screenshots/unfiltered-confirm.png)
+
+- **Closing a tab with an open transaction** asks first: **Keep the tab open**, or **Roll back and close**.
+  Leaving the page with an open transaction asks too.
+- **Idle transactions.** A transaction left open without activity for `FBADMIN_TRANSACTION_IDLE_TIMEOUT`
+  seconds (15 minutes by default, `0` turns it off) is rolled back. The tab stays connected, and the
+  status bar and a message tell you. **Commit** afterwards says that nothing was committed, instead of
+  pretending. In Firebird an open read-write transaction holds back garbage collection, so a forgotten
+  transaction slows the whole database down.
+- A tab idle for longer than `FBADMIN_SESSION_IDLE_TIMEOUT` seconds (1 hour by default) is disconnected,
+  and its transaction is rolled back.
 
 ## Large results
 

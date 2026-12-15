@@ -38,6 +38,10 @@ def _reaper(stop: threading.Event) -> None:
         except Exception:
             pass
         try:
+            get_state().manager.rollback_idle_transactions(settings.transaction_idle_timeout)
+        except Exception:
+            pass
+        try:
             from .sshtunnel import tunnels
 
             tunnels.reap_idle(600)  # SSH tunnels without Firebird connections for 10 minutes
