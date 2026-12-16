@@ -64,15 +64,17 @@ From DBeaver, only Firebird connections are taken (the Jaybird driver or a `jdbc
 **Passwords** are imported only if you tick **Import saved passwords**, and only those the tool
 stores in a readable form:
 
-- FlameRobin: passwords saved without encryption (authentication *Use saved password*). Passwords
-  encrypted with FlameRobin's master password, *Always ask*, *Trusted user* and the system secret
-  store are left out; the preview says so per database.
+- FlameRobin: passwords saved without encryption (authentication *Use saved password*), and, in the
+  desktop app, passwords FlameRobin keeps in the system secret store (*Use secret store*: the Windows
+  Credential Manager, the macOS Keychain or the Secret Service, read as your user, under
+  `org.flamerobin.FlameRobin:<host/port:path>:<user>`). Passwords encrypted with FlameRobin's master
+  password, *Always ask* and *Trusted user* are left out; the preview says so per database.
 - DBeaver: `credentials-config.json`, which DBeaver encrypts with a key built into DBeaver (so
   anyone who has the file can read it). It is not read if DBeaver protects it with a secure
   storage password.
 
-Imported passwords are saved like any other server password (encrypted when you set a master
-password). The preview never sends passwords to the browser: the file is read again on the
+Imported passwords are saved like any other server password (encrypted, see
+[Security](SECURITY.md#saved-passwords-without-a-master-password)). The preview never sends passwords to the browser: the file is read again on the
 server when you import.
 
 **IBExpert** is not supported: since 2011 it keeps its database registrations in its own

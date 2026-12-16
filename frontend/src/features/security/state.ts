@@ -18,6 +18,8 @@ export interface VaultStatus {
   plaintext_passwords: number;
   /** "master", or the system protecting the key without one ("keyfile", "dpapi", "keyring"), or null (plaintext) */
   protection?: string | null;
+  /** where the key is (a key file path, the systemd credential, DPAPI scope, the keychain) */
+  protection_detail?: string | null;
   protection_error?: string | null;
 }
 

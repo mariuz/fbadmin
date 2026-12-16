@@ -180,3 +180,147 @@ def test_dpapi_round_trip(tmp_path):
     dek = os.urandom(32)
     record = keyprotect.wrap(dek, "dpapi", tmp_path)
     assert keyprotect.unwrap(record) == dek
+
+
+def test_rotate_data_key(keyfile_client):
+    c, ddir, key = keyfile_client
+    from fbadmin.api import deps
+
+    sid = c.post("/api/servers", json={"name": "a", "host": "h", "password": "plain-secret"}).json()["id"]
+    before = json.loads((ddir / "servers.json").read_text())["servers"][0]["password"]
+    rec_before = (ddir / "secret_key.json").read_text()
+    r = c.post("/api/saved-passwords/rotate", json={})
+    assert r.status_code == 200 and r.json()["rotated"] == 1
+    after = json.loads((ddir / "servers.json").read_text())["servers"][0]["password"]
+    assert after != before and after.startswith("fbenc:v1:")
+    assert (ddir / "secret_key.json").read_text() != rec_before
+    deps.reset_state()
+    assert deps.get_state().store.password_for(sid) == "plain-secret"
+    # with a master password, it has to be given
+    c.post("/api/auth/vault/setup", json={"password": "my-master-pw"})
+    assert c.post("/api/saved-passwords/rotate", json={}).json()["code"] == "password_required"
+    assert c.post("/api/saved-passwords/rotate", json={"password": "nope-nope"}).json()["code"] == \
+        "wrong_master_password"
+    assert c.post("/api/saved-passwords/rotate", json={"password": "my-master-pw"}).json()["rotated"] == 1
+    deps.reset_state()
+    c.post("/api/auth/vault/unlock", json={"password": "my-master-pw"})
+    assert deps.get_state().store.password_for(sid) == "plain-secret"
+
+
+def test_rotate_without_encryption(tmp_path, monkeypatch):
+    from fbadmin.api import deps
+
+    with _client(tmp_path, monkeypatch) as c:
+        r = c.post("/api/saved-passwords/rotate", json={})
+        assert r.status_code == 400 and r.json()["code"] == "no_vault"
+    deps.reset_state()
+
+
+def test_replace_key_file(keyfile_client, monkeypatch):
+    """A new key file, with the old one in FBADMIN_SECRET_KEY_FILE_PREVIOUS until the next start."""
+    c, ddir, key = keyfile_client
+    from fbadmin.api import deps
+
+    sid = c.post("/api/servers", json={"name": "a", "host": "h", "password": "plain-secret"}).json()["id"]
+    new = _key_file(ddir, "new.key")
+    monkeypatch.setenv("FBADMIN_SECRET_KEY_FILE", str(new))
+    monkeypatch.setenv("FBADMIN_SECRET_KEY_FILE_PREVIOUS", str(key))
+    deps.reset_state()
+    assert deps.get_state().store.password_for(sid) == "plain-secret"
+    assert c.get("/api/auth/vault").json()["protection_error"] is None
+    # re-wrapped: the old key file is no longer needed
+    monkeypatch.delenv("FBADMIN_SECRET_KEY_FILE_PREVIOUS")
+    deps.reset_state()
+    assert deps.get_state().store.password_for(sid) == "plain-secret"
+    assert not list(ddir.glob("*.unreadable-*"))
+
+
+def test_keyring_to_key_file(tmp_path, monkeypatch):
+    """A key file configured where the keychain (or DPAPI) protected the key so far: re-wrapped with it."""
+    from fbadmin.api import deps
+
+    store: dict = {}
+
+    class Fake:
+        priority = 1
+
+        def set_password(self, s, u, p):
+            store[(s, u)] = p
+
+        def get_password(self, s, u):
+            return store.get((s, u))
+
+        def delete_password(self, s, u):
+            store.pop((s, u), None)
+
+    if sys.platform == "win32":
+        pytest.skip("DPAPI comes first on Windows")
+    monkeypatch.setattr(keyprotect, "_keyring", lambda: Fake())
+    with _client(tmp_path, monkeypatch) as c:
+        sid = c.post("/api/servers", json={"name": "a", "host": "h", "password": "plain-secret"}).json()["id"]
+        assert c.get("/api/auth/vault").json()["protection"] == "keyring" and store
+        monkeypatch.setenv("FBADMIN_SECRET_KEY_FILE", str(_key_file(tmp_path)))
+        deps.reset_state()
+        st = c.get("/api/auth/vault").json()
+        assert st["protection"] == "keyfile" and st["protection_detail"].startswith("key file ")
+        assert deps.get_state().store.password_for(sid) == "plain-secret"
+        assert not store  # the keychain entry is gone
+    deps.reset_state()
+
+
+@pytest.mark.skipif(sys.platform != "linux" or os.geteuid() != 0 or not __import__("shutil").which("systemd-creds"),
+                    reason="systemd-creds as root")
+def test_sealed_credential_file(tmp_path, monkeypatch):
+    """The Linux packages seal the key with systemd-creds; run as root, the command-line tools read it."""
+    import subprocess
+
+    raw = base64.b64encode(os.urandom(32)) + b"\n"
+    cred = tmp_path / "secret.cred"
+    r = subprocess.run(["systemd-creds", "encrypt", f"--name={keyprotect.CREDENTIAL_NAME}", "-", str(cred)],
+                       input=raw, capture_output=True)
+    if r.returncode != 0:
+        pytest.skip(f"systemd-creds encrypt: {r.stderr.decode()}")
+    assert keyprotect._read_key_file(cred) == base64.b64decode(raw)
+    (tmp_path / "bad.cred").write_text("not a credential")
+    with pytest.raises(keyprotect.ProtectorUnavailable, match="systemd-creds could not decrypt"):
+        keyprotect._read_key_file(tmp_path / "bad.cred")
+
+
+def test_saved_passwords_page(keyfile_client, monkeypatch):
+    c, ddir, key = keyfile_client
+    c.post("/api/servers", json={"name": "B saved", "host": "h", "password": "pw"})
+    c.post("/api/servers", json={"name": "A session", "host": "h2", "password": "pw", "save_password": False})
+    c.post("/api/servers", json={"name": "C none", "host": "h3"})
+    r = c.get("/api/saved-passwords").json()
+    assert r["protection"] == "keyfile" and r["protection_detail"] == f"key file {key}"
+    assert [(s["name"], s["password"], s["ssh"]) for s in r["servers"]] == [
+        ("A session", "session", None), ("B saved", "encrypted", None), ("C none", "none", None)]
+    assert r["counts"] == {"encrypted": 1, "plaintext": 0, "session": 1, "env": 0}
+    assert "pw" not in json.dumps(r["servers"])
+
+
+def test_saved_passwords_page_server_mode(tmp_path, monkeypatch):
+    """Server mode: each user's own servers and their passwords for shared servers, under their login."""
+    from fbadmin.api import deps
+
+    from .test_security import ADMIN_PW, login
+
+    with _client(tmp_path, monkeypatch, SERVER_MODE="1", ADMIN_EMAIL="admin@example.org",
+                 ADMIN_PASSWORD=ADMIN_PW) as c:
+        login(c, "admin@example.org", ADMIN_PW)
+        c.post("/api/servers", json={"name": "own", "host": "h1", "password": "pw-a"})
+        c.post("/api/servers", json={"name": "shared", "host": "h2", "shared": True, "password": "pw-b"})
+        r = c.get("/api/saved-passwords").json()
+        assert r["protection"] == "master" and r["server_mode"] is True
+        assert [(s["name"], s["shared"], s["password"]) for s in r["servers"]] == [
+            ("own", False, "encrypted"), ("shared", True, "encrypted")]
+        before = (tmp_path / "users" / "1" / "servers.json").read_text()
+        assert c.post("/api/saved-passwords/rotate", json={"password": ADMIN_PW}).json()["rotated"] == 2
+        after = (tmp_path / "users" / "1" / "servers.json").read_text()
+        assert after != before and "pw-a" not in after and "pw-b" not in after
+        # next login unlocks with the re-wrapped key, and the passwords are still there
+        c.post("/api/auth/logout")
+        login(c, "admin@example.org", ADMIN_PW)
+        assert [s["password"] for s in c.get("/api/saved-passwords").json()["servers"]] == ["encrypted"] * 2
+        assert c.get("/api/auth/vault").json()["unlocked"] is True
+    deps.reset_state()

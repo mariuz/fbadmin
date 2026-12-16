@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -16,7 +17,14 @@ import { join, resolve } from "node:path";
  */
 const port = Number(process.env.E2E_PORT ?? 5106);
 const baseURL = process.env.E2E_BASE_URL ?? `http://127.0.0.1:${port}`;
-const dataDir = mkdtempSync(join(tmpdir(), "fbadmin-e2e-"));
+// set once in the main process; the workers, which load this file again, inherit them (tests read E2E_DATA_DIR)
+const dataDir = (process.env.E2E_DATA_DIR ??= mkdtempSync(join(tmpdir(), "fbadmin-e2e-")));
+// saved passwords are encrypted with a key file kept outside the data directory (docs/SECURITY.md)
+if (!process.env.E2E_KEY_FILE) {
+  process.env.E2E_KEY_FILE = join(mkdtempSync(join(tmpdir(), "fbadmin-e2e-key-")), "secret.key");
+  writeFileSync(process.env.E2E_KEY_FILE, randomBytes(32).toString("base64") + "\n", { mode: 0o600 });
+}
+const keyFile = process.env.E2E_KEY_FILE;
 
 export default defineConfig({
   testDir: "./tests",
@@ -43,7 +51,7 @@ export default defineConfig({
         url: `${baseURL}/api/health`,
         reuseExistingServer: false,
         timeout: 60_000,
-        env: { FBADMIN_DATA_DIR: dataDir, FBADMIN_DISCONNECT_ON_CLOSE: "0" }, // tests open and close many pages
+        env: { FBADMIN_DATA_DIR: dataDir, FBADMIN_SECRET_KEY_FILE: keyFile, FBADMIN_DISCONNECT_ON_CLOSE: "0" }, // tests open and close many pages
         stdout: "pipe",
         stderr: "pipe",
       },

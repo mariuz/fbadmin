@@ -28,6 +28,7 @@ import hashlib
 import json
 import logging
 import os
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -64,11 +65,24 @@ def key_file_path() -> Path | None:
 
 
 def _read_key_file(path: Path) -> bytes:
-    """32 random bytes, stored raw, base64 or hex (``openssl rand -base64 32`` makes one)."""
-    try:
-        raw = path.read_bytes()
-    except OSError as exc:
-        raise ProtectorUnavailable(f"Cannot read the secret key file {path}: {exc.strerror or exc}") from None
+    """32 random bytes, stored raw, base64 or hex (``openssl rand -base64 32`` makes one). A ``.cred`` file is a
+    key sealed by ``systemd-creds encrypt`` (the Linux packages): decrypted with ``systemd-creds``, as root."""
+    if path.suffix == ".cred":
+        try:
+            out = subprocess.run(["systemd-creds", "decrypt", f"--name={CREDENTIAL_NAME}", str(path), "-"],
+                                 capture_output=True, timeout=60)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise ProtectorUnavailable(f"Cannot run systemd-creds to decrypt {path}: {exc}") from None
+        if out.returncode != 0:
+            msg = out.stderr.decode(errors="replace").strip().splitlines()
+            raise ProtectorUnavailable(f"systemd-creds could not decrypt {path} (run as root): "
+                                       f"{msg[-1] if msg else out.returncode}")
+        raw = out.stdout
+    else:
+        try:
+            raw = path.read_bytes()
+        except OSError as exc:
+            raise ProtectorUnavailable(f"Cannot read the secret key file {path}: {exc.strerror or exc}") from None
     if len(raw) == 32:
         return raw
     text = raw.strip()
@@ -206,7 +220,13 @@ def unwrap(record: dict[str, Any]) -> bytes:
                                        f"{CREDENTIAL_NAME} is set")
         key = _read_key_file(path)
         if _fingerprint(key) != record.get("key_id"):
-            raise UnwrapFailed(f"The secret key file {path} is not the one the saved passwords were encrypted with")
+            # a new key file: FBADMIN_SECRET_KEY_FILE_PREVIOUS names the old one until fbadmin has re-wrapped the key
+            prev = os.environ.get("FBADMIN_SECRET_KEY_FILE_PREVIOUS", "").strip()
+            old = _read_key_file(Path(prev)) if prev else None
+            if old is None or _fingerprint(old) != record.get("key_id"):
+                raise UnwrapFailed(f"The secret key file {path} is not the one the saved passwords were encrypted "
+                                   "with (when you replace it, give the old one in FBADMIN_SECRET_KEY_FILE_PREVIOUS)")
+            key = old
         try:
             return _b64d(decrypt(key, record["wrapped_key"], _AAD))
         except ValueError as exc:
@@ -227,6 +247,50 @@ def unwrap(record: dict[str, Any]) -> bytes:
             raise UnwrapFailed("The key is missing from the system keychain")
         return _b64d(value)
     raise ProtectorUnavailable(f"Unknown key protector {kind!r}")
+
+
+def should_rewrap(record: dict[str, Any], data_dir: Path) -> str | None:
+    """The protector to re-wrap an unwrapped key with: a new key file (rotation), or a key file configured where
+    another protector was used so far. None when the record is as it should be."""
+    kind = available(data_dir)
+    if kind is None:
+        return None
+    if kind != record.get("protector"):
+        return kind
+    if kind == "keyfile":
+        path = key_file_path()
+        try:
+            if path is not None and _fingerprint(_read_key_file(path)) != record.get("key_id"):
+                return kind
+        except ProtectorUnavailable:
+            return None
+    return None
+
+
+def describe(record: dict[str, Any] | None) -> str | None:
+    """Where the key is, for people: the status and the saved passwords page."""
+    if not record:
+        return None
+    kind = record.get("protector")
+    if kind == "keyfile":
+        path = key_file_path()
+        creds = os.environ.get("CREDENTIALS_DIRECTORY", "").strip()
+        if path is not None and creds and path.parent == Path(creds):
+            sealed = Path("/etc/fbadmin/secret.cred").is_file()
+            return ("systemd credential fbadmin-secret-key, sealed by systemd-creds (/etc/fbadmin/secret.cred)"
+                    if sealed else "systemd credential fbadmin-secret-key (/etc/fbadmin/secret.key)")
+        return f"key file {path}" if path is not None else "key file (not found)"
+    if kind == "dpapi":
+        return ("Windows DPAPI, this machine" if record.get("scope") == "machine"
+                else "Windows DPAPI, this Windows account")
+    if kind == "keyring":
+        try:
+            kr = _keyring()
+            name = getattr(kr.get_keyring(), "name", "") if kr is not None else ""
+        except Exception:  # noqa: BLE001
+            name = ""
+        return f"system keychain ({name})" if name else "system keychain"
+    return str(kind)
 
 
 def forget(record: dict[str, Any] | None) -> None:

@@ -49,6 +49,7 @@ class Candidate:
     group: str = ""
     source: str = ""
     note: str = ""  # why there is no password, etc.
+    secret_store: str | None = None  # FlameRobin "vault" mode: the service name of its system keychain entry
 
 
 @dataclass
@@ -78,14 +79,15 @@ def parse_flamerobin(text: str) -> list[Candidate]:
     out: list[Candidate] = []
     for srv in root.findall("server"):
         sname = (srv.findtext("name") or "").strip()
-        host = (srv.findtext("host") or "").strip() or "localhost"
+        raw_host = (srv.findtext("host") or "").strip()
+        host = raw_host or "localhost"
         port_s = (srv.findtext("port") or "").strip()
         port = int(port_s) if port_s.isdigit() else 3050
         for db in srv.findall("database"):
             mode = (db.findtext("authentication") or "").strip()
             encrypted = (db.findtext("encrypted") or "").strip() == "1"
             raw_pw = db.findtext("password") or ""
-            pw, note = None, ""
+            pw, note, secret = None, "", None
             if mode == "encpwd" or (not mode and encrypted):
                 note = "password encrypted with FlameRobin's master password"
             elif mode == "askpwd":
@@ -94,6 +96,8 @@ def parse_flamerobin(text: str) -> list[Candidate]:
                 note = "trusted (operating system) authentication"
             elif mode == "vault":
                 note = "password in the system secret store"
+                secret = _flamerobin_secret_name(raw_host, port_s, (db.findtext("path") or "").strip(),
+                                                 (db.findtext("username") or "").strip())
             elif raw_pw:
                 pw = raw_pw
             path = (db.findtext("path") or "").strip()
@@ -104,8 +108,63 @@ def parse_flamerobin(text: str) -> list[Candidate]:
                 user=(db.findtext("username") or "").strip() or "SYSDBA", password=pw,
                 role=(db.findtext("role") or "").strip() or None,
                 charset=(db.findtext("charset") or "").strip() or "UTF8",
-                group=sname, source="FlameRobin", note=note))
+                group=sname, source="FlameRobin", note=note, secret_store=secret))
     return out
+
+
+def _flamerobin_secret_name(host: str, port: str, path: str, user: str) -> str:
+    """The name FlameRobin saves a password under in the system secret store (SecretStore.cpp):
+    ``org.flamerobin.FlameRobin:<connection string>:<user>``, the connection string being
+    ``host/port:path`` (``host:path`` without a port, the bare path without a host)."""
+    server = f"{host}/{port}" if host and port else host
+    conn = f"{server}:{path}" if server else path
+    return f"org.flamerobin.FlameRobin:{conn}:{user}"
+
+
+def fill_from_secret_store(cands: list[Candidate]) -> int:
+    """Read the passwords FlameRobin keeps in the system keychain (Windows Credential Manager, macOS Keychain,
+    Secret Service) for candidates in its "vault" mode. Desktop mode only, as this computer's user. Returns how
+    many were found."""
+    from .security.keyprotect import _keyring
+
+    wanted = [c for c in cands if c.secret_store and not c.password]
+    if not wanted:
+        return 0
+    kr = _keyring()
+    found = 0
+    for c in wanted:
+        pw = None
+        if kr is not None:
+            try:
+                pw = kr.get_password(c.secret_store, c.user)
+            except Exception:  # noqa: BLE001 - a locked keychain, access denied
+                pw = None
+        if pw is None:
+            pw = _secret_service_by_service(c.secret_store)
+        if pw:
+            c.password, c.note = pw, "password from the system secret store"
+            found += 1
+        else:
+            c.note = ("password in the system secret store, which is not available here" if kr is None
+                      else "password not found in the system secret store")
+    return found
+
+
+def _secret_service_by_service(service: str) -> str | None:
+    """Linux: wxWidgets and keyring may name the user attribute differently; search by the service alone."""
+    if sys.platform != "linux":
+        return None
+    try:
+        import secretstorage  # type: ignore[import-not-found]
+
+        conn = secretstorage.dbus_init()
+        for item in secretstorage.search_items(conn, {"service": service}):
+            if item.is_locked():
+                item.unlock()
+            return item.get_secret().decode("utf-8")
+    except Exception:  # noqa: BLE001 - no session bus, locked, not installed
+        return None
+    return None
 
 
 # ---------------------------------------------------------------- DBeaver

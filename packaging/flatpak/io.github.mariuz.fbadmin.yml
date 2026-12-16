@@ -25,6 +25,7 @@ finish-args:
   - --socket=wayland
   - --device=dri
   - --persist=.fbadmin     # registered servers (FBADMIN_DATA_DIR default)
+  - --talk-name=org.freedesktop.secrets  # the key of saved passwords in GNOME Keyring / KWallet (keyring)
 modules:
   - name: fbadmin
     buildsystem: simple

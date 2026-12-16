@@ -220,9 +220,9 @@ in `secret_key.json`, and plain-text passwords from older files are encrypted at
 
 | Protector | Where | Who can unwrap the key |
 |---|---|---|
-| **Key file** | `FBADMIN_SECRET_KEY_FILE`, or the systemd credential `fbadmin-secret-key`. The deb and rpm packages create `/etc/fbadmin/secret.key` (root only) at install and pass it to the service with `LoadCredential=`. | Whoever can read the key file, which lives outside the data directory: a backup of `/var/lib/fbadmin` alone is useless. |
+| **Key file** | `FBADMIN_SECRET_KEY_FILE`, or the systemd credential `fbadmin-secret-key`. The deb and rpm packages seal a random key with `systemd-creds encrypt` into `/etc/fbadmin/secret.cred` at install (with the TPM2 chip when there is one, else the host key in `/var/lib/systemd/credential.secret`) and pass it to the service with `LoadCredentialEncrypted=`. Where `systemd-creds` is missing (systemd older than 250) they write a plain `/etc/fbadmin/secret.key` (root only) and use `LoadCredential=`; the next upgrade on a newer systemd seals it. | Whoever can read the key file, which lives outside the data directory: a backup of `/var/lib/fbadmin` alone is useless. A sealed credential can only be opened on that machine (and with its TPM), so even a copy of `/etc/fbadmin` is useless elsewhere. |
 | **Windows DPAPI** | Windows: the desktop app and the `NT SERVICE\fbadmin` service. | That Windows account on that machine only (if the account has no user key, any account on the machine). A copy of the folder on another machine can't be read. |
-| **System keychain** | The desktop app on macOS and Linux, when the `keyring` package is installed: macOS Keychain, Secret Service (GNOME Keyring, KWallet). | The logged-in user, as the keychain decides. |
+| **System keychain** | The desktop app on macOS and Linux (the builds include `keyring`; `pip install 'firebird-admin[desktop]'` too): macOS Keychain, Secret Service (GNOME Keyring, KWallet). The Flatpak asks for access to `org.freedesktop.secrets`. | The logged-in user, as the keychain decides. |
 
 Without any of them (for example Docker without a key file), passwords stay in plain text as before, the
 log says so at start, and *Set master password* says so too. For Docker and Kubernetes, mount a secret
@@ -242,7 +242,39 @@ What it protects against, and what it doesn't:
   the old files as `servers.json.unreadable-<time>` and `secret_key.json.unreadable-<time>`, and asks for
   the passwords again.
 * The command-line tools (`fbadmin check`, `backup`...) read the same key: run them as the same account, with
-  the same `FBADMIN_SECRET_KEY_FILE`, or give `--password-env`.
+  the same `FBADMIN_SECRET_KEY_FILE`, or give `--password-env`. A sealed `.cred` file can only be opened by root:
+  `sudo FBADMIN_DATA_DIR=/var/lib/fbadmin FBADMIN_SECRET_KEY_FILE=/etc/fbadmin/secret.cred fbadmin-server check`.
+
+### The Saved passwords page
+
+*Saved passwords…* in the user menu lists every server with where its Firebird password and SSH secret are
+kept: encrypted, in plain text, for this session only, from an environment variable (`password_env` in
+`FBADMIN_SERVERS_FILE`), or not saved. It says which protector holds the key (the key file path, the Windows
+account, the keychain) and never shows a password. In server mode each user sees their own servers and the
+shared ones.
+
+![Saved passwords page](screenshots/saved-passwords.png)
+
+### Rotating the key
+
+*Rotate the key…* on that page (or `POST /api/saved-passwords/rotate`, with `{"password": ...}` when a master
+password or a server-mode login protects the key) makes a new random data key, encrypts every saved
+password again with it, and protects the new key the same way; the audit log records it. Do it when someone
+who could read the old key file, backup or master password no longer should. Backups made before the
+rotation stay readable with the old key, so destroy them too if they may have leaked.
+
+To replace the key *file* itself (for example after it was copied), put the new file in place, point
+`FBADMIN_SECRET_KEY_FILE` at it and `FBADMIN_SECRET_KEY_FILE_PREVIOUS` at the old one for one start: fbadmin
+unwraps the data key with the old file and wraps it with the new one. Moving between protectors (from the
+keychain to a key file, say) works the same way: the key is wrapped again with the first available
+protector at start.
+
+### Importing FlameRobin's Secret Store
+
+*Import connections* reads FlameRobin connections that keep their password in the Secret Store (the macOS
+Keychain, the Windows Credential Manager, libsecret, under `org.flamerobin.FlameRobin:<connection>:<user>`)
+when *Include passwords* is on and fbadmin runs as the same user, in desktop mode. Passwords
+FlameRobin encrypted with its own master password are not imported.
 
 FlameRobin, for comparison, offers plain-text saved passwords (its default), passwords encrypted with a master
 password, and a *Secret Store* mode that keeps the password in the Windows Credential Manager, the macOS

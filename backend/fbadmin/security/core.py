@@ -57,6 +57,7 @@ class Security:
         self.settings = settings
         self.state = state
         self.protection: str | None = None  # single-user mode without a master password: keyprotect's protector
+        self.protection_detail: str | None = None
         self.protection_error: str | None = None
         self.db = SecurityDB(settings.db_file)
         self.sessions = SessionStore(settings.session_lifetime, settings.session_idle)
@@ -396,7 +397,21 @@ class Security:
             else:
                 store.encrypted = True
                 store.unlock(dek)
+                rewrap = keyprotect.should_rewrap(record, self.settings.data_dir)
+                if rewrap:  # a new key file, or a key file instead of DPAPI / the keychain
+                    try:
+                        new = keyprotect.wrap(dek, rewrap, self.settings.data_dir)
+                    except Exception as exc:  # noqa: BLE001
+                        log.error("could not re-wrap the key of saved passwords with %s: %s", rewrap, exc)
+                    else:
+                        keyprotect.write_record(f, new)
+                        if record.get("protector") != rewrap:
+                            keyprotect.forget(record)
+                        log.info("the key of saved passwords is now protected by %s (%s)", rewrap,
+                                 keyprotect.describe(new))
+                        record = new
                 self.protection = record.get("protector")
+                self.protection_detail = keyprotect.describe(record)
                 return
         kind = keyprotect.available(self.settings.data_dir)
         if kind is None:
@@ -414,7 +429,41 @@ class Security:
         keyprotect.write_record(f, record)
         migrated = store.enable_encryption(dek)
         self.protection = kind
+        self.protection_detail = keyprotect.describe(record)
         log.info("saved passwords are encrypted, key protected by %s (%d encrypted now)", kind, migrated)
+
+    def vault_rotate(self, password: str | None = None) -> dict[str, Any]:
+        """A new data key: every saved password is decrypted and encrypted again with it, and it is wrapped like the
+        old one (master password, login, or the system's protection). With a master password, it must be given."""
+        store = self._store()
+        record = self._vault_record()
+        if record is not None:
+            if not password:
+                raise SecurityError(400, "Enter the master password to rotate the key", "password_required")
+            try:
+                vault_unlock(record, password)
+            except WrongPassword:
+                raise SecurityError(400, "Wrong master password", "wrong_master_password") from None
+        elif self.protection is None:
+            raise SecurityError(400, "Saved passwords are not encrypted, so there is no key to rotate", "no_vault")
+        if store.key is None:
+            raise SecurityError(400, "Unlock saved passwords first", "master_password_required")
+        new = os.urandom(32)
+        old = store.key
+        rotated = store.rotate(new)
+        try:  # the key is saved once the passwords are re-encrypted (the keychain is written by wrap itself)
+            if record is not None:
+                self._save_vault_record(vault_wrap(new, password))  # type: ignore[arg-type]
+            else:
+                new_record = keyprotect.wrap(new, self.protection, self.settings.data_dir)  # type: ignore[arg-type]
+                keyprotect.write_record(self.settings.secret_key_file, new_record)
+                self.protection_detail = keyprotect.describe(new_record)
+        except Exception:
+            store.rotate(old)  # back to the key that is still saved
+            log.exception("the new key could not be saved; saved passwords stay encrypted with the old one")
+            raise
+        log.info("rotated the key of saved passwords (%d re-encrypted)", rotated)
+        return {**self.vault_status(), "rotated": rotated}
 
     def _drop_machine_key(self) -> None:
         f = self.settings.secret_key_file
@@ -436,6 +485,7 @@ class Security:
             # how saved passwords are kept: "master" (master password or login), "keyfile" / "dpapi" / "keyring"
             # (the system protects the key), or None (plaintext)
             "protection": "master" if record is not None or self.server_mode else self.protection,
+            "protection_detail": None if record is not None or self.server_mode else self.protection_detail,
             "protection_error": self.protection_error,
         }
 
@@ -496,13 +546,14 @@ class Security:
         if kind is not None:
             # keep the passwords encrypted: the system protects the key from now on, instead of plaintext
             try:
-                keyprotect.write_record(self.settings.secret_key_file,
-                                        keyprotect.wrap(store.key, kind, self.settings.data_dir))  # type: ignore[arg-type]
+                rec = keyprotect.wrap(store.key, kind, self.settings.data_dir)  # type: ignore[arg-type]
+                keyprotect.write_record(self.settings.secret_key_file, rec)
             except Exception as exc:  # noqa: BLE001
                 log.error("could not protect saved passwords with %s: %s", kind, exc)
             else:
                 self._save_vault_record(None)
                 self.protection, self.protection_error = kind, None
+                self.protection_detail = keyprotect.describe(rec)
                 return self.vault_status()
         store.disable_encryption()
         self._save_vault_record(None)

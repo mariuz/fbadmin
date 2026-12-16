@@ -187,3 +187,70 @@ def test_dbeaver_credentials_through_the_api(client):
                                                               "credentials": cred.decode()})
     sales = next(s for s in r.json()["servers"] if s["host"] == "db.example.com")
     assert sales["user"] == "APP" and sales["has_password"]
+
+
+FR_VAULT = """<?xml version="1.0" encoding="UTF-8"?>
+<root>
+  <server><name>Prod</name><host>db1</host><port>3051</port>
+    <database><name>sales</name><path>/data/sales.fdb</path><username>APP</username>
+      <authentication>vault</authentication></database>
+  </server>
+  <server><name>Local</name><host></host><port></port>
+    <database><name>lab</name><path>C:\\db\\lab.fdb</path><username>SYSDBA</username>
+      <authentication>vault</authentication></database>
+  </server>
+</root>"""
+
+
+def test_flamerobin_secret_store(monkeypatch):
+    """FlameRobin's "Secret Store" mode: the password is in the system keychain, under
+    org.flamerobin.FlameRobin:<host/port:path>:<user> (FlameRobin's SecretStore.cpp)."""
+    from fbadmin import importconn
+    from fbadmin.security import keyprotect
+
+    cands = importconn.parse("flamerobin", FR_VAULT)
+    assert [c.secret_store for c in cands] == [
+        "org.flamerobin.FlameRobin:db1/3051:/data/sales.fdb:APP",
+        "org.flamerobin.FlameRobin:C:\\db\\lab.fdb:SYSDBA"]
+    assert all(c.password is None for c in cands)
+    keychain = {("org.flamerobin.FlameRobin:db1/3051:/data/sales.fdb:APP", "APP"): "from-keychain"}
+
+    class Fake:
+        def get_password(self, s, u):
+            return keychain.get((s, u))
+
+    monkeypatch.setattr(keyprotect, "_keyring", lambda: Fake())
+    monkeypatch.setattr(importconn, "_secret_service_by_service", lambda s: None)
+    assert importconn.fill_from_secret_store(cands) == 1
+    assert cands[0].password == "from-keychain" and cands[0].note == "password from the system secret store"
+    assert cands[1].password is None and cands[1].note == "password not found in the system secret store"
+    # no keychain here (a server, or the keyring package missing): said so
+    cands = importconn.parse("flamerobin", FR_VAULT)
+    monkeypatch.setattr(keyprotect, "_keyring", lambda: None)
+    assert importconn.fill_from_secret_store(cands) == 0
+    assert "not available here" in cands[0].note
+
+
+def test_secret_store_through_the_api(client, monkeypatch):
+    from fbadmin import importconn
+    from fbadmin.security import keyprotect
+
+    class Fake:
+        def get_password(self, s, u):
+            return "kc-pw" if u == "APP" else None
+
+    monkeypatch.setattr(keyprotect, "_keyring", lambda: Fake())
+    monkeypatch.setattr(importconn, "_secret_service_by_service", lambda s: None)
+    r = client.post("/api/import-connections/preview", json={"format": "flamerobin", "content": FR_VAULT,
+                                                              "include_passwords": True})
+    assert r.status_code == 200, r.text
+    by_host = {s["host"]: s for s in r.json()["servers"]}
+    assert by_host["db1"]["has_password"] is True
+    # without include_passwords, the keychain is not read at all
+    reads = []
+    monkeypatch.setattr(importconn, "fill_from_secret_store", lambda cands: reads.append(cands))
+    import fbadmin.api.import_connections as api
+
+    monkeypatch.setattr(api, "fill_from_secret_store", lambda cands: reads.append(cands))
+    r = client.post("/api/import-connections/preview", json={"format": "flamerobin", "content": FR_VAULT})
+    assert r.status_code == 200 and not any(s["has_password"] for s in r.json()["servers"]) and not reads

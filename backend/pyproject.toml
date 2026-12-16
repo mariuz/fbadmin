@@ -51,7 +51,8 @@ legacy-auth = ["passlib>=1.7"]
 # Kept so that `pip install firebird-admin[native]` keeps working: firebird-driver is now a regular dependency.
 native = []
 # Native desktop window for fbadmin-desktop (falls back to the web browser without it).
-desktop = ["pywebview>=5.0"]
+# keyring: saved passwords protected by the macOS Keychain or the Secret Service (docs/SECURITY.md).
+desktop = ["pywebview>=5.0", "keyring>=24"]
 
 [project.urls]
 Homepage = "https://github.com/mariuz/fbadmin"

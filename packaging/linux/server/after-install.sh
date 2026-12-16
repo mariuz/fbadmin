@@ -1,14 +1,33 @@
 #!/bin/sh
 # deb: $1 = configure, $2 = the previous version (empty on a first install); rpm: $1 = 1 install, 2 upgrade
 set -e
-# the key that encrypts saved Firebird passwords: root only, outside /var/lib/fbadmin (so backups of the data
-# don't carry it); systemd hands it to the service with LoadCredential=. Kept on upgrade and removal.
-if [ ! -s /etc/fbadmin/secret.key ]; then
-  mkdir -p /etc/fbadmin
-  (umask 077; head -c 32 /dev/urandom | base64 > /etc/fbadmin/secret.key)
-  chown root:root /etc/fbadmin/secret.key 2>/dev/null || true
-  chmod 600 /etc/fbadmin/secret.key
+# The key that encrypts saved Firebird passwords, outside /var/lib/fbadmin so backups of the data don't carry it.
+# With systemd-creds (systemd 250+) it is sealed: with the TPM2 and the host key where there is a TPM, else with
+# the host key (/var/lib/systemd/credential.secret), and never written in plain text. Older systems get a plain
+# key file readable by root only. A drop-in hands the one there is to the service. Kept on upgrade and removal.
+mkdir -p /etc/fbadmin
+cred=/etc/fbadmin/secret.cred
+plain=/etc/fbadmin/secret.key
+if [ ! -s "$cred" ] && [ -d /run/systemd/system ] && command -v systemd-creds >/dev/null 2>&1; then
+  if [ -s "$plain" ]; then key() { cat "$plain"; }; else key() { head -c 32 /dev/urandom | base64; }; fi
+  if key | (umask 077; systemd-creds encrypt --name=fbadmin-secret-key - "$cred.tmp") 2>/dev/null; then
+    mv "$cred.tmp" "$cred"
+    if [ -s "$plain" ]; then shred -u "$plain" 2>/dev/null || rm -f "$plain"; fi
+  else
+    rm -f "$cred.tmp"
+  fi
 fi
+if [ -s "$cred" ]; then
+  line="LoadCredentialEncrypted=fbadmin-secret-key:$cred"
+else
+  [ -s "$plain" ] || (umask 077; head -c 32 /dev/urandom | base64 > "$plain")
+  chown root:root "$plain" 2>/dev/null || true
+  chmod 600 "$plain"
+  line="LoadCredential=fbadmin-secret-key:$plain"
+fi
+mkdir -p /etc/systemd/system/fbadmin.service.d
+printf '# written by the fbadmin-server package: the key of saved passwords\n[Service]\n%s\n' "$line" \
+  > /etc/systemd/system/fbadmin.service.d/secret-key.conf
 command -v systemctl >/dev/null 2>&1 || exit 0
 [ -d /run/systemd/system ] || exit 0
 systemctl daemon-reload || true

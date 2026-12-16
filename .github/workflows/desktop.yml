@@ -236,6 +236,12 @@ jobs:
           (Invoke-WebRequest http://127.0.0.1:5107/ -UseBasicParsing).Content | Select-String 'id="root"' | Out-Null
           if (-not $?) { Get-Content app.log, app.err -ErrorAction SilentlyContinue; throw "UI not served" }
           if (Select-String -Path app.err -Pattern "could not patch" -Quiet) { Get-Content app.err; throw "driver patch failed" }
+          # a saved password: encrypted with a key DPAPI binds to the desktop user
+          $srv = @{ name = "dpapi"; host = "db.example"; password = "msi-secret-pw" } | ConvertTo-Json
+          Invoke-RestMethod http://127.0.0.1:5107/api/servers -Method Post -ContentType application/json -Body $srv | Out-Null
+          $vault = Invoke-RestMethod http://127.0.0.1:5107/api/auth/vault
+          if ($vault.protection -ne 'dpapi') { $vault | ConvertTo-Json | Write-Host; throw "saved passwords are not protected by DPAPI" }
+          if ((Get-Content "$env:RUNNER_TEMP\fbmsi\servers.json" -Raw) -match 'msi-secret-pw') { throw "plaintext password in servers.json" }
           # stop the app before uninstalling, or msiexec waits for the files in use
           Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
           Get-Process fbadmin -ErrorAction SilentlyContinue | Stop-Process -Force
@@ -251,6 +257,12 @@ jobs:
           for _ in $(seq 1 90); do curl -fsS http://127.0.0.1:5107/api/health && break; sleep 1; done
           curl -fsS http://127.0.0.1:5107/ | grep -q 'id="root"' || { cat dmg-app.log; exit 1; }
           if grep -q "could not patch" dmg-app.log; then cat dmg-app.log; exit 1; fi
+          # a saved password: encrypted with a key kept in the login Keychain (keyring bundled in the app)
+          curl -fsS -X POST -H 'Content-Type: application/json' http://127.0.0.1:5107/api/servers \
+            -d '{"name": "keychain", "host": "db.example", "password": "dmg-secret-pw"}' >/dev/null
+          curl -fsS http://127.0.0.1:5107/api/auth/vault | tee vault.json; echo
+          grep -q '"protection":"keyring"' vault.json || { cat dmg-app.log; exit 1; }
+          if grep -q 'dmg-secret-pw' "$RUNNER_TEMP/fbdmg/servers.json"; then echo 'plaintext password'; exit 1; fi
           kill %1 || true
           hdiutil detach /Volumes/fbadmin || true
       - name: Install the deb, run the AppImage, inspect the rpm (Linux)
@@ -566,8 +578,17 @@ jobs:
           fi
           # saved passwords are encrypted with the root-only key from the install, not kept in plaintext
           # (a 2.5.0 install had them in plaintext: the upgrade encrypts them at the first start)
-          sudo test -s /etc/fbadmin/secret.key
-          test "$(sudo stat -c '%U %a' /etc/fbadmin/secret.key)" = "root 600"
+          # the runner has systemd-creds (systemd 255): the key is sealed, never in plain text on disk
+          sudo test -s /etc/fbadmin/secret.cred
+          if sudo test -e /etc/fbadmin/secret.key; then echo 'plain key file next to the sealed one'; exit 1; fi
+          test "$(sudo stat -c '%U %a' /etc/fbadmin/secret.cred)" = "root 600"
+          grep -q '^LoadCredentialEncrypted=fbadmin-secret-key:/etc/fbadmin/secret.cred' \
+            /etc/systemd/system/fbadmin.service.d/secret-key.conf
+          curl -fsS http://127.0.0.1:5151/api/auth/vault | grep -q 'sealed by systemd-creds'
+          # root's command-line tools read the sealed key too: the password is decrypted, then db.example fails
+          out=$(sudo FBADMIN_DATA_DIR=/var/lib/fbadmin FBADMIN_SECRET_KEY_FILE=/etc/fbadmin/secret.cred \
+            /opt/fbadmin-server/fbadmin-server check --server "kept across the upgrade" 2>&1 || true)
+          echo "$out"; echo "$out" | grep -q "Cannot connect"
           sudo grep -q 'fbenc:v1:' /var/lib/fbadmin/servers.json
           if sudo grep -q 'kept-secret-pw' /var/lib/fbadmin/servers.json; then echo 'plaintext password in servers.json'; exit 1; fi
           curl -fsS http://127.0.0.1:5151/api/auth/vault | grep -q '"protection":"keyfile"'

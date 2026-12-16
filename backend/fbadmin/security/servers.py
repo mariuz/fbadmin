@@ -137,6 +137,29 @@ class EncryptedServerStore(ServerStore):
             self.key = None
             self._save()
 
+    def rotate(self, new_key: bytes) -> int:
+        """Encrypt every saved password again with ``new_key`` (key rotation). Returns how many."""
+        with self._lock:
+            if self.locked:
+                raise MasterPasswordRequired(None)
+            old, n = self.key, 0
+
+            def again(value: str | None, aad: str) -> str | None:
+                nonlocal n
+                if not is_token(value):
+                    return value
+                n += 1
+                return encrypt(new_key, decrypt(old, value, aad), aad)  # type: ignore[arg-type]
+
+            for srv in self._servers.values():
+                srv.password = again(srv.password, srv.id)
+                srv.ssh_secret = again(srv.ssh_secret, srv.id + ":ssh")
+            for sid, v in list(self.shared_passwords.items()):
+                self.shared_passwords[sid] = again(v, "shared:" + sid)  # type: ignore[assignment]
+            self.key = new_key
+            self._save()
+            return n
+
     def forget_encrypted(self) -> int:
         """Drop every encrypted password (forgotten master password). Returns how many were dropped."""
         with self._lock:

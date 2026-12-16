@@ -56,6 +56,7 @@ from . import schema_lint
 from . import pitr
 from . import db_tags
 from . import tx_safety
+from . import saved_passwords
 
 ROUTERS: list[APIRouter] = [
     servers.router,
@@ -114,4 +115,5 @@ ROUTERS: list[APIRouter] = [
     pitr.router,
     db_tags.router,
     tx_safety.router,
+    saved_passwords.router,
 ]

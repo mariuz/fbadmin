@@ -12,7 +12,7 @@ import os
 import sys
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_submodules, copy_metadata
 
 here = Path(SPECPATH).resolve()  # noqa: F821 - provided by PyInstaller
 root = here.parents[1]
@@ -34,6 +34,16 @@ hidden = (
     + ["webview"]
 )
 datas = [(str(static), "fbadmin/static")]
+
+# the system keychain for saved passwords (fbadmin.security.keyprotect): keyring finds its backends through
+# entry points, so its metadata goes in too
+try:
+    import keyring  # noqa: F401
+
+    hidden += collect_submodules("keyring")
+    datas += copy_metadata("keyring")
+except ImportError:
+    print("fbadmin.spec: keyring is not installed: saved passwords won't use the system keychain")
 
 # Firebird embedded engine for local databases (docs/EMBEDDED.md): the file set extracted by
 # packaging/embedded/fetch-embedded.py is copied verbatim to <app>/firebird, where

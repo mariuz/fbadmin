@@ -13,7 +13,16 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from .. import connstate
-from ..importconn import ImportFormatError, _canon, b64decode, local_files, parse, plan, plan_json
+from ..importconn import (
+    ImportFormatError,
+    _canon,
+    b64decode,
+    fill_from_secret_store,
+    local_files,
+    parse,
+    plan,
+    plan_json,
+)
 from ..store import DatabaseEntry, ServerEntry
 from .deps import get_state
 
@@ -56,7 +65,10 @@ def _source(body: ImportIn) -> tuple[str, str, bytes | None]:
 def _plans(body: ImportIn):
     fmt, text, cred = _source(body)
     try:
-        return plan(parse(fmt, text, cred), include_passwords=body.include_passwords)
+        cands = parse(fmt, text, cred)
+        if body.include_passwords and not _server_mode():  # FlameRobin's "Secret Store" mode: this user's keychain
+            fill_from_secret_store(cands)
+        return plan(cands, include_passwords=body.include_passwords)
     except ImportFormatError as exc:
         raise ValueError(str(exc)) from None
 
