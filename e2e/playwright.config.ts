@@ -41,6 +41,8 @@ export default defineConfig({
     screenshot: "only-on-failure",
     viewport: { width: 1400, height: 900 },
     launchOptions: process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {},
+    // no sheet and drawer animations: axe and screenshots see the finished state, not a half-faded menu
+    contextOptions: { reducedMotion: "reduce" },
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1400, height: 900 } } }],
   webServer: process.env.E2E_BASE_URL
