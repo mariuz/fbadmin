@@ -22,6 +22,7 @@ on:
       - backend/fbadmin/native.py
       - backend/fbadmin/configfile.py
       - backend/fbadmin/__main__.py
+      - backend/fbadmin/security/keyprotect.py   # the packages' saved-password checks
       - .github/workflows/desktop.yml
   pull_request:
     paths:
@@ -29,6 +30,7 @@ on:
       - backend/fbadmin/desktop.py
       - backend/fbadmin/embedded.py
       - backend/fbadmin/native.py
+      - backend/fbadmin/security/keyprotect.py
       - .github/workflows/desktop.yml
   workflow_dispatch:
 
