@@ -197,12 +197,12 @@ def test_encrypted_store_protects_the_ssh_secret(tmp_path):
 
     st = EncryptedServerStore(tmp_path / "servers.json")
     srv = st.add(ServerEntry(name="s", ssh=sshtunnel.SshConfig(host="h", user="u"),
-                             ssh_secret=sshtunnel.dump_secret({"password": "pw"})))
+                             ssh_secret=sshtunnel.dump_secret({"password": "ssh-pw-secret"})))
     key = os.urandom(32)
     assert st.enable_encryption(key) == 1
     raw = json.loads((tmp_path / "servers.json").read_text())["servers"][0]
-    assert is_token(raw["ssh_secret"]) and "pw" not in raw["ssh_secret"]
-    assert st.ssh_secret_for(srv.id) == {"password": "pw"}
+    assert is_token(raw["ssh_secret"]) and "ssh-pw-secret" not in raw["ssh_secret"]
+    assert st.ssh_secret_for(srv.id) == {"password": "ssh-pw-secret"}
     st.lock()
     from fbadmin.security.errors import MasterPasswordRequired
 
@@ -210,7 +210,7 @@ def test_encrypted_store_protects_the_ssh_secret(tmp_path):
         st.ssh_secret_for(srv.id)
     st.unlock(key)
     st.disable_encryption()
-    assert json.loads((tmp_path / "servers.json").read_text())["servers"][0]["ssh_secret"] == '{"password": "pw"}'
+    assert json.loads((tmp_path / "servers.json").read_text())["servers"][0]["ssh_secret"] == '{"password": "ssh-pw-secret"}'
 
 
 def test_shared_server_ssh_secret_is_per_user(tmp_path):
