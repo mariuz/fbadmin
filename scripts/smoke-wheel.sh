@@ -6,7 +6,7 @@ wheel="$(realpath "$1")"
 port="${2:-${SMOKE_PORT:-5106}}"
 PY="${PYTHON:-python3}"
 work="$(mktemp -d)"
-trap 'kill "${pid:-0}" 2>/dev/null || true; rm -rf "$work"' EXIT
+trap '{ kill "${pid:-0}" && wait "$pid"; } 2>/dev/null || true; rm -rf "$work"' EXIT
 
 "$PY" -m venv "$work/venv"
 "$work/venv/bin/pip" install -q "$wheel"

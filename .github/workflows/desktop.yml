@@ -567,6 +567,7 @@ jobs:
           health 5151
           sudo journalctl -u fbadmin --no-pager | grep -q "Application shutdown complete"
           if [ -n "$old" ]; then
+            set -x
             echo "upgrading $old -> $new"
             # dpkg -i also replaces a package of the same version; keep the changed configuration file
             sudo dpkg -i --force-confold "$new"

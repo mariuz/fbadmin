@@ -10,11 +10,15 @@ cred=/etc/fbadmin/secret.cred
 plain=/etc/fbadmin/secret.key
 if [ ! -s "$cred" ] && [ -d /run/systemd/system ] && command -v systemd-creds >/dev/null 2>&1; then
   if [ -s "$plain" ]; then key() { cat "$plain"; }; else key() { head -c 32 /dev/urandom | base64; }; fi
-  if key | (umask 077; systemd-creds encrypt --name=fbadmin-secret-key - "$cred.tmp") 2>/dev/null; then
+  seal() { key | (umask 077; systemd-creds encrypt --name=fbadmin-secret-key "$@" - "$cred.tmp"); }
+  # the default seals with the TPM2 when there is one; a TPM that can't be used (no tpm2-tss libraries, a
+  # virtual TPM that refuses) falls back to the host key alone
+  if seal 2>/dev/null || seal --with-key=host; then
     mv "$cred.tmp" "$cred"
     if [ -s "$plain" ]; then shred -u "$plain" 2>/dev/null || rm -f "$plain"; fi
   else
     rm -f "$cred.tmp"
+    echo "fbadmin-server: systemd-creds could not seal the key; using $plain (root only)" >&2
   fi
 fi
 if [ -s "$cred" ]; then
