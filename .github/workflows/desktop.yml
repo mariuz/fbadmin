@@ -60,11 +60,11 @@ jobs:
       WINDOWS_CERT_PFX: ${{ secrets.WINDOWS_CERT_PFX }}        # base64 of an Authenticode .pfx
       WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: "22"
           cache: npm
@@ -279,7 +279,7 @@ jobs:
           curl -fsS http://127.0.0.1:5108/api/version | grep -q '"version"'
           kill %2 || true
           rpm -qip dist/packages/*.rpm && rpm -qlp dist/packages/*.rpm | grep -q /opt/fbadmin/fbadmin
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: desktop-${{ matrix.kind }}-${{ matrix.arch || 'x64' }}
           path: dist/packages/*
@@ -295,11 +295,11 @@ jobs:
       WINSW_VERSION: "2.12.0"
       WINSW_SHA256: "05B82D46AD331CC16BDC00DE5C6332C1EF818DF8CEEFCD49C726553209B3A0DA"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: "22"
           cache: npm
@@ -505,7 +505,7 @@ jobs:
           if (Test-Path "$env:ProgramFiles\fbadmin-server\fbadmin-server.exe") { throw "uninstall left the program behind" }
           if (Get-NetFirewallRule -DisplayName fbadmin -ErrorAction SilentlyContinue) { throw "the firewall rule is still there" }
           if (-not (Test-Path "$env:ProgramData\fbadmin\fbadmin.toml")) { throw "uninstall removed the settings" }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: desktop-server-windows-x64
           path: dist/packages/*
@@ -515,11 +515,11 @@ jobs:
     name: Server deb/rpm (Linux x86_64, systemd)
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: "22"
           cache: npm
@@ -579,7 +579,7 @@ jobs:
           # saved passwords are encrypted with the root-only key from the install, not kept in plaintext
           # (a 2.5.0 install had them in plaintext: the upgrade encrypts them at the first start).
           # Ubuntu 22.04 (systemd 249) has no systemd-creds: a plain key file, root only. The sealed key is
-          # checked on Ubuntu 24.04 by the server-linux-sealed job.
+          # checked on Ubuntu 26.04 by the server-linux-sealed job.
           sudo test -s /etc/fbadmin/secret.key
           if sudo test -e /etc/fbadmin/secret.cred; then echo 'sealed key without systemd-creds?'; exit 1; fi
           test "$(sudo stat -c '%U %a' /etc/fbadmin/secret.key)" = "root 600"
@@ -597,7 +597,7 @@ jobs:
           test -f /etc/fbadmin/fbadmin.toml   # a config file: kept on remove (purge deletes it)
           rpm -qip dist/packages/fbadmin-server-*.rpm
           rpm -qlp dist/packages/fbadmin-server-*.rpm | grep -q /usr/lib/systemd/system/fbadmin.service
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: desktop-server-linux-x64
           path: dist/packages/*
@@ -612,10 +612,10 @@ jobs:
       options: --privileged
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
-          node-version: "20"
+          node-version: "22"
       - name: Wheel with the built UI
         run: |
           python3 -m pip install --break-system-packages build >/dev/null 2>&1 || python3 -m pip install build
@@ -637,17 +637,17 @@ jobs:
         run: |
           v="${GITHUB_REF_NAME#v}"; [ "$GITHUB_REF_TYPE" = tag ] || v="0.0.0-dev"
           mkdir -p flatpak-out && cp fbadmin.flatpak "flatpak-out/fbadmin-${v}-x86_64.flatpak"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: desktop-flatpak-x64
           path: flatpak-out/*
 
   server-linux-sealed:
-    name: Server deb with a sealed key (Ubuntu 24.04, systemd-creds)
+    name: Server deb with a sealed key (Ubuntu 26.04, systemd-creds)
     needs: server-linux
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: desktop-server-linux-x64
           path: packages
@@ -698,7 +698,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           pattern: desktop-*
           path: packages
@@ -707,6 +707,6 @@ jobs:
       - name: SHA256SUMS
         working-directory: packages
         run: sha256sum fbadmin-* fbadmin_* > SHA256SUMS && cat SHA256SUMS
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           files: packages/*
