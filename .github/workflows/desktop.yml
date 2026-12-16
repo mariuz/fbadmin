@@ -567,7 +567,6 @@ jobs:
           health 5151
           sudo journalctl -u fbadmin --no-pager | grep -q "Application shutdown complete"
           if [ -n "$old" ]; then
-            set -x
             echo "upgrading $old -> $new"
             # dpkg -i also replaces a package of the same version; keep the changed configuration file
             sudo dpkg -i --force-confold "$new"
@@ -578,16 +577,16 @@ jobs:
             curl -fsS http://127.0.0.1:5151/api/servers | grep -q "kept across the upgrade"
           fi
           # saved passwords are encrypted with the root-only key from the install, not kept in plaintext
-          # (a 2.5.0 install had them in plaintext: the upgrade encrypts them at the first start)
-          # the runner has systemd-creds (systemd 255): the key is sealed, never in plain text on disk
-          sudo test -s /etc/fbadmin/secret.cred
-          if sudo test -e /etc/fbadmin/secret.key; then echo 'plain key file next to the sealed one'; exit 1; fi
-          test "$(sudo stat -c '%U %a' /etc/fbadmin/secret.cred)" = "root 600"
-          grep -q '^LoadCredentialEncrypted=fbadmin-secret-key:/etc/fbadmin/secret.cred' \
+          # (a 2.5.0 install had them in plaintext: the upgrade encrypts them at the first start).
+          # Ubuntu 22.04 (systemd 249) has no systemd-creds: a plain key file, root only. The sealed key is
+          # checked on Ubuntu 24.04 by the server-linux-sealed job.
+          sudo test -s /etc/fbadmin/secret.key
+          if sudo test -e /etc/fbadmin/secret.cred; then echo 'sealed key without systemd-creds?'; exit 1; fi
+          test "$(sudo stat -c '%U %a' /etc/fbadmin/secret.key)" = "root 600"
+          grep -q '^LoadCredential=fbadmin-secret-key:/etc/fbadmin/secret.key' \
             /etc/systemd/system/fbadmin.service.d/secret-key.conf
-          curl -fsS http://127.0.0.1:5151/api/auth/vault | grep -q 'sealed by systemd-creds'
-          # root's command-line tools read the sealed key too: the password is decrypted, then db.example fails
-          out=$(sudo FBADMIN_DATA_DIR=/var/lib/fbadmin FBADMIN_SECRET_KEY_FILE=/etc/fbadmin/secret.cred \
+          # root's command-line tools read the key too: the password is decrypted, then db.example fails
+          out=$(sudo FBADMIN_DATA_DIR=/var/lib/fbadmin FBADMIN_SECRET_KEY_FILE=/etc/fbadmin/secret.key \
             /opt/fbadmin-server/fbadmin-server check --server "kept across the upgrade" 2>&1 || true)
           echo "$out"; echo "$out" | grep -q "Cannot connect"
           sudo grep -q 'fbenc:v1:' /var/lib/fbadmin/servers.json
@@ -642,6 +641,54 @@ jobs:
         with:
           name: desktop-flatpak-x64
           path: flatpak-out/*
+
+  server-linux-sealed:
+    name: Server deb with a sealed key (Ubuntu 24.04, systemd-creds)
+    needs: server-linux
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-server-linux-x64
+          path: packages
+      - name: Install, save a password, upgrade over itself, read it back as root
+        run: |
+          health() { for _ in $(seq 1 60); do curl -fsS "http://127.0.0.1:$1/api/health" && return 0; sleep 1; done
+                     sudo journalctl -u fbadmin --no-pager | tail -40; return 1; }
+          deb=$(find packages -name 'fbadmin-server_*.deb' | head -1)
+          sudo apt-get install -y "./$deb"
+          health 5050
+          curl -fsS -X POST -H 'Content-Type: application/json' http://127.0.0.1:5050/api/servers \
+            -d '{"name": "sealed", "host": "db.example", "port": 3050, "user": "SYSDBA", "password": "sealed-secret-pw"}' >/dev/null
+          # the key is sealed with systemd-creds and never written in plain text
+          sudo test -s /etc/fbadmin/secret.cred
+          if sudo test -e /etc/fbadmin/secret.key; then echo 'plain key file next to the sealed one'; exit 1; fi
+          test "$(sudo stat -c '%U %a' /etc/fbadmin/secret.cred)" = "root 600"
+          grep -q '^LoadCredentialEncrypted=fbadmin-secret-key:/etc/fbadmin/secret.cred' \
+            /etc/systemd/system/fbadmin.service.d/secret-key.conf
+          curl -fsS http://127.0.0.1:5050/api/auth/vault | grep -q 'sealed by systemd-creds'
+          sudo grep -q 'fbenc:v1:' /var/lib/fbadmin/servers.json
+          if sudo grep -q 'sealed-secret-pw' /var/lib/fbadmin/servers.json; then echo 'plaintext password'; exit 1; fi
+          # reinstalling keeps the same sealed key, so the password still decrypts after the restart
+          before=$(sudo sha256sum /etc/fbadmin/secret.cred)
+          sudo dpkg -i --force-confold "$deb"
+          test "$before" = "$(sudo sha256sum /etc/fbadmin/secret.cred)"
+          health 5050
+          out=$(sudo FBADMIN_DATA_DIR=/var/lib/fbadmin FBADMIN_SECRET_KEY_FILE=/etc/fbadmin/secret.cred \
+            /opt/fbadmin-server/fbadmin-server check --server "sealed" 2>&1 || true)
+          echo "$out"; echo "$out" | grep -q "Cannot connect"
+          # an older install's plain key is sealed on upgrade, and the plain copy removed
+          sudo apt-get purge -y fbadmin-server
+          sudo rm -rf /etc/fbadmin /var/lib/fbadmin /var/lib/private/fbadmin /etc/systemd/system/fbadmin.service.d
+          sudo mkdir -p /etc/fbadmin
+          head -c 32 /dev/urandom | base64 | sudo tee /etc/fbadmin/secret.key >/dev/null
+          sudo chmod 600 /etc/fbadmin/secret.key
+          plain=$(sudo cat /etc/fbadmin/secret.key)
+          sudo apt-get install -y "./$deb"
+          sudo test -s /etc/fbadmin/secret.cred
+          if sudo test -e /etc/fbadmin/secret.key; then echo 'the plain key was not removed'; exit 1; fi
+          test "$(sudo systemd-creds decrypt --name=fbadmin-secret-key /etc/fbadmin/secret.cred -)" = "$plain"
+          health 5050
 
   attach:
     name: Attach to the GitHub Release
