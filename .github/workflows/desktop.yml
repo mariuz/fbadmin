@@ -373,7 +373,7 @@ jobs:
           $p = Start-Process msiexec -ArgumentList "/i `"$($old.FullName)`" /qn /l*v old.log PORT=5120 FIREWALL=1" -Wait -PassThru
           if ($p.ExitCode -ne 0) { Get-Content old.log -Tail 80; exit $p.ExitCode }
           Wait-Up 5120 | Out-Null
-          $srv = @{ name = "kept across the upgrade"; host = "db.example"; port = 3050; user = "SYSDBA" } | ConvertTo-Json
+          $srv = @{ name = "kept across the upgrade"; host = "db.example"; port = 3050; user = "SYSDBA"; password = "kept-secret-pw" } | ConvertTo-Json
           Invoke-RestMethod http://127.0.0.1:5120/api/servers -Method Post -ContentType application/json -Body $srv | Out-Null
           Add-Content "$env:ProgramData\fbadmin\fbadmin.toml" "`n# edited by the administrator"
 
@@ -392,6 +392,16 @@ jobs:
           $toml = Get-Content "$env:ProgramData\fbadmin\fbadmin.toml" -Raw
           if ($toml -notmatch "edited by the administrator" -or $toml -notmatch '(?m)^port=5120') { Write-Host $toml; throw "fbadmin.toml was not kept" }
           if (-not (Get-NetFirewallRule -DisplayName fbadmin -ErrorAction SilentlyContinue)) { throw "the upgrade removed the firewall rule" }
+          # saved passwords: encrypted at the first start of the new build (older versions kept them in plaintext),
+          # with a key DPAPI binds to NT SERVICE\fbadmin, and still readable after a restart
+          $json = Get-Content "$env:ProgramData\fbadmin\servers.json" -Raw
+          if ($json -match 'kept-secret-pw' -or $json -notmatch 'fbenc:v1:') { throw "servers.json still holds the password in plaintext" }
+          if (-not (Test-Path "$env:ProgramData\fbadmin\secret_key.json")) { throw "secret_key.json missing" }
+          Restart-Service fbadmin
+          Wait-Up 5120 | Out-Null
+          $vault = Invoke-RestMethod http://127.0.0.1:5120/api/auth/vault
+          if ($vault.protection -ne 'dpapi' -or $vault.protection_error) { $vault | ConvertTo-Json | Write-Host; throw "saved passwords are not protected by DPAPI" }
+          if (Get-ChildItem "$env:ProgramData\fbadmin\*.unreadable-*" -ErrorAction SilentlyContinue) { throw "DPAPI could not unwrap the key after a restart" }
 
           # clean up for the fresh install below
           $p = Start-Process msiexec -ArgumentList "/x `"$new`" /qn /norestart" -Wait -PassThru
@@ -538,7 +548,8 @@ jobs:
           if pgrep -u root -x fbadmin-server; then echo 'runs as root, not as its dynamic user'; exit 1; fi
           # data and a changed setting, which must survive the upgrade
           curl -fsS -X POST -H 'Content-Type: application/json' http://127.0.0.1:5050/api/servers \
-            -d '{"name": "kept across the upgrade", "host": "db.example", "port": 3050, "user": "SYSDBA"}' >/dev/null
+            -d '{"name": "kept across the upgrade", "host": "db.example", "port": 3050, "user": "SYSDBA",
+                 "password": "kept-secret-pw"}' >/dev/null
           sudo sed -i 's/^port = 5050/port = 5151/' /etc/fbadmin/fbadmin.toml
           sudo systemctl restart fbadmin
           health 5151
@@ -553,6 +564,13 @@ jobs:
             health 5151
             curl -fsS http://127.0.0.1:5151/api/servers | grep -q "kept across the upgrade"
           fi
+          # saved passwords are encrypted with the root-only key from the install, not kept in plaintext
+          # (a 2.5.0 install had them in plaintext: the upgrade encrypts them at the first start)
+          sudo test -s /etc/fbadmin/secret.key
+          test "$(sudo stat -c '%U %a' /etc/fbadmin/secret.key)" = "root 600"
+          sudo grep -q 'fbenc:v1:' /var/lib/fbadmin/servers.json
+          if sudo grep -q 'kept-secret-pw' /var/lib/fbadmin/servers.json; then echo 'plaintext password in servers.json'; exit 1; fi
+          curl -fsS http://127.0.0.1:5151/api/auth/vault | grep -q '"protection":"keyfile"'
           sudo apt-get remove -y fbadmin-server
           if systemctl is-active --quiet fbadmin; then echo 'still running after removal'; exit 1; fi
           test -f /etc/fbadmin/fbadmin.toml   # a config file: kept on remove (purge deletes it)

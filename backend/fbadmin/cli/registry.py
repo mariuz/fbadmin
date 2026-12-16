@@ -3,8 +3,9 @@
 Sources, in order:
 
 * ``FBADMIN_SERVERS_FILE`` (preconfigured servers; passwords come from their ``password_env`` variable)
-* ``<data dir>/servers.json`` (desktop mode). Saved passwords may be encrypted with the master password:
-  give it with ``FBADMIN_MASTER_PASSWORD`` or ``--master-password-env NAME``.
+* ``<data dir>/servers.json`` (desktop mode). Saved passwords are encrypted with the master password (give it
+  with ``FBADMIN_MASTER_PASSWORD`` or ``--master-password-env NAME``) or, without one, with a key the system
+  protects (``secret_key.json``: run as the same account as fbadmin, with the same ``FBADMIN_SECRET_KEY_FILE``).
 * ``<data dir>/shared_servers.json`` (server mode: servers shared by the administrators). Their passwords are
   never stored in that file, so give one with ``--password-env``. Per-user registrations of server mode are
   encrypted with each user's login and are not available to the command line.
@@ -125,8 +126,16 @@ def find_database(srv: Any, ref: str | None) -> Any:
 
 
 def _master_key(args: argparse.Namespace) -> bytes:
+    from ..security import keyprotect
     from ..security.crypto import WrongPassword, vault_unlock
 
+    machine = data_dir(args) / "secret_key.json"
+    if machine.is_file() and not (data_dir(args) / "master_key.json").is_file():
+        try:
+            return keyprotect.unwrap(json.loads(machine.read_text("utf-8")))
+        except (keyprotect.ProtectorUnavailable, keyprotect.UnwrapFailed) as exc:
+            raise CliError(f"Cannot read the saved password: {exc}. Run this as the account fbadmin runs as, "
+                           "or give the Firebird password with --password-env.", USAGE) from None
     var = getattr(args, "master_password_env", None) or "FBADMIN_MASTER_PASSWORD"
     master = os.environ.get(var)
     if not master:

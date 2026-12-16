@@ -79,6 +79,17 @@ export function VaultDialog(props: { onDone: (ok: boolean) => void; manage?: boo
           {mode === "unlock" && (
             <p className="muted">{t("Saved Firebird passwords are encrypted (AES-256-GCM). Enter your master password{hint} to use them in this session.", { hint: loginBound ? " " + t("(usually your previous fbadmin login password)") : "" })}</p>
           )}
+          {mode === "setup" && st.protection && st.protection !== "master" && (
+            <p className="muted">{{
+              keyfile: t("Saved passwords are already encrypted, with a key file kept outside fbadmin's data folder."),
+              dpapi: t("Saved passwords are already encrypted, with a key Windows protects for this account (DPAPI)."),
+              keyring: t("Saved passwords are already encrypted, with a key kept in the system keychain."),
+            }[st.protection] ?? ""} {t("A master password also protects them from programs running as this account, but must be entered after each start, so scheduled jobs wait for it.")}</p>
+          )}
+          {mode === "setup" && !st.protection && !st.plaintext_passwords && (
+            <p className="muted">{t("Without a master password, saved passwords are stored in plain text here. Set FBADMIN_SECRET_KEY_FILE to encrypt them with a key file instead.")}</p>
+          )}
+          {st.protection_error && <p className="warn">{st.protection_error}</p>}
           {mode === "setup" && (
             <p className="muted">{t("Saved Firebird passwords will be encrypted with a key derived from this password (Argon2id). It is never stored; if you forget it, the saved passwords are lost.")}{st.plaintext_passwords ? " " + t("{n} password(s) saved in plain text will be encrypted now.", { n: st.plaintext_passwords }) : ""}</p>
           )}

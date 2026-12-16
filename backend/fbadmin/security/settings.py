@@ -150,6 +150,11 @@ class SecuritySettings:
     def master_file(self) -> Path:
         return self.data_dir / "master_key.json"
 
+    @property
+    def secret_key_file(self) -> Path:
+        """The data key of saved passwords, wrapped by the system (DPAPI, key file, keychain) - see keyprotect."""
+        return self.data_dir / "secret_key.json"
+
     def oidc_provider(self, name: str) -> OidcProvider:
         for p in self.oidc:
             if p.name == name:

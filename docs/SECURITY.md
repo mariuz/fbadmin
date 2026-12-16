@@ -194,12 +194,14 @@ each value is bound to its server ID. The data key is stored wrapped (AES-GCM) u
 from the master password with **Argon2id**. Changing the master password only re-wraps the data
 key. In `servers.json`, an encrypted value looks like `"password": "fbenc:v1:..."`.
 
-* **Desktop mode.** Encryption is optional. Open the user menu, choose *Set master password*, and
-  every plaintext password is encrypted at once (migration). The wrapped key is kept in
-  `master_key.json`. After a restart, saved passwords are locked: the first connection that needs
-  one asks for the master password, and the API answers `401 master_password_required`. You can
-  lock again, change the master password, or remove it, which decrypts the passwords back to
-  plain text.
+* **Desktop mode and the fbadmin Server service** (single-user: `SERVER_MODE` off). Without a master
+  password, the data key is protected by the system instead (see the next section), so saved passwords
+  are encrypted and still usable without anybody present. A master password is optional on top: open the
+  user menu and choose *Set master password*. It takes over the same data key, wrapped in
+  `master_key.json`. After a restart, saved passwords are locked: the first connection that needs one
+  asks for the master password, and the API answers `401 master_password_required`. You can lock again,
+  change the master password, or remove it; removing it hands the key back to the system's protection
+  (plain text only where there is none).
 * **Server mode.** Encryption is always on. For internal and LDAP users, the key is derived from
   the login password and unlocked at login, so there is no extra prompt. Changing your fbadmin
   password re-wraps it. Users who sign in with OIDC or the proxy set a separate master password
@@ -207,6 +209,44 @@ key. In `servers.json`, an encrypted value looks like `"password": "fbenc:v1:...
 * **Forgotten password.** *Reset* forgets every encrypted saved password, which then has to be
   typed again. When an admin sets a new password for a user, that user's saved passwords are
   forgotten too, because the old key cannot be recovered without the old password.
+
+## Saved passwords without a master password
+
+A service can't ask anybody for a master password, and earlier versions kept saved passwords in plain text
+in `servers.json` when none was set (`C:\ProgramData\fbadmin\servers.json` for the Windows service).
+Anyone who could read that file - administrators, backups of the folder, a support bundle - could read the
+Firebird credentials, often `SYSDBA`. Now the data key is wrapped by the first of these that is available,
+in `secret_key.json`, and plain-text passwords from older files are encrypted at the first start:
+
+| Protector | Where | Who can unwrap the key |
+|---|---|---|
+| **Key file** | `FBADMIN_SECRET_KEY_FILE`, or the systemd credential `fbadmin-secret-key`. The deb and rpm packages create `/etc/fbadmin/secret.key` (root only) at install and pass it to the service with `LoadCredential=`. | Whoever can read the key file, which lives outside the data directory: a backup of `/var/lib/fbadmin` alone is useless. |
+| **Windows DPAPI** | Windows: the desktop app and the `NT SERVICE\fbadmin` service. | That Windows account on that machine only (if the account has no user key, any account on the machine). A copy of the folder on another machine can't be read. |
+| **System keychain** | The desktop app on macOS and Linux, when the `keyring` package is installed: macOS Keychain, Secret Service (GNOME Keyring, KWallet). | The logged-in user, as the keychain decides. |
+
+Without any of them (for example Docker without a key file), passwords stay in plain text as before, the
+log says so at start, and *Set master password* says so too. For Docker and Kubernetes, mount a secret
+holding 32 random bytes (`openssl rand -base64 32`) and set `FBADMIN_SECRET_KEY_FILE` to its path.
+`FBADMIN_SECRET_KEY_PROTECTION=off` turns this off.
+
+What it protects against, and what it doesn't:
+
+* It protects against copies of the data directory (backups, disk images, support bundles) and against
+  other accounts on the machine.
+* It can't protect against code running as fbadmin's own account, or an administrator who takes over that
+  account: the service has to read the passwords on its own. A master password protects against that too,
+  at the cost of unlocking after every start (scheduled jobs wait until then). Server mode keeps each user's
+  passwords under their own login.
+* Back up the key file together with the data directory, but not in the same place. Without the key file,
+  or on another Windows machine or account, the saved passwords can't be read. fbadmin then keeps
+  the old files as `servers.json.unreadable-<time>` and `secret_key.json.unreadable-<time>`, and asks for
+  the passwords again.
+* The command-line tools (`fbadmin check`, `backup`...) read the same key: run them as the same account, with
+  the same `FBADMIN_SECRET_KEY_FILE`, or give `--password-env`.
+
+FlameRobin, for comparison, offers plain-text saved passwords (its default), passwords encrypted with a master
+password, and a *Secret Store* mode that keeps the password in the Windows Credential Manager, the macOS
+Keychain or libsecret, outside `fr_databases.conf`.
 
 ## Read-only servers
 

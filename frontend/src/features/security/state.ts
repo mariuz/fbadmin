@@ -16,6 +16,9 @@ export interface VaultStatus {
   unlocked: boolean;
   login_bound: boolean;
   plaintext_passwords: number;
+  /** "master", or the system protecting the key without one ("keyfile", "dpapi", "keyring"), or null (plaintext) */
+  protection?: string | null;
+  protection_error?: string | null;
 }
 
 export interface AuthStatus {

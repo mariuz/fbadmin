@@ -405,6 +405,25 @@ def test_registry_plain_and_encrypted(srcdb, tmp_path):
     ok(fb("check", "@Test Server/main", "--master-password-env", "MP", env={**env, "MP": "my master"}))
     # an explicit password wins over the saved one
     ok(fb("check", "@Test Server/main", "--password-env", "PW", env={**env, "PW": PASSWORD}))
+    # no master password: the key is protected by the system (here a key file outside the data directory)
+    import os as _os
+
+    from fbadmin.security import keyprotect
+
+    (ddir / "master_key.json").unlink()
+    keyfile = tmp_path / "secret.key"
+    keyprotect.make_key_file(keyfile)
+    dek = _os.urandom(32)
+    old = _os.environ.get("FBADMIN_SECRET_KEY_FILE")
+    _os.environ["FBADMIN_SECRET_KEY_FILE"] = str(keyfile)
+    try:
+        (ddir / "secret_key.json").write_text(json.dumps(keyprotect.wrap(dek, "keyfile", ddir)))
+    finally:
+        _os.environ.pop("FBADMIN_SECRET_KEY_FILE") if old is None else _os.environ.update(FBADMIN_SECRET_KEY_FILE=old)
+    _write_servers(ddir, encrypt(dek, PASSWORD, "abc123"), srcdb)
+    ok(fb("check", "@Test Server/main", env={**env, "FBADMIN_SECRET_KEY_FILE": str(keyfile)}))
+    r = fb("check", "@Test Server/main", env={**env, "FBADMIN_SECRET_KEY_FILE": str(tmp_path / "none")})
+    assert r.returncode == 2 and b"--password-env" in r.stderr
 
 
 def test_registry_servers_file(srcdb, tmp_path):

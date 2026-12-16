@@ -16,6 +16,9 @@ StateDirectoryMode=0700
 LogsDirectory=fbadmin
 ConfigurationDirectory=fbadmin
 Environment=FBADMIN_DATA_DIR=/var/lib/fbadmin
+# saved Firebird passwords are encrypted with this key (made at install, root only); the service reads it from
+# $CREDENTIALS_DIRECTORY/fbadmin-secret-key. Back it up apart from /var/lib/fbadmin.
+LoadCredential=fbadmin-secret-key:/etc/fbadmin/secret.key
 ExecStart=/opt/fbadmin-server/fbadmin-server serve --no-browser --config /etc/fbadmin/fbadmin.toml
 Restart=on-failure
 RestartSec=5

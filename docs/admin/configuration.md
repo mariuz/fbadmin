@@ -29,6 +29,9 @@ fbadmin-desktop [--port PORT] [--browser] [--log-level LEVEL]
 | `FBADMIN_MCP_WRITES` | `0` | `1`: the MCP tool `run_sql` may commit changes when the assistant asks for `read_only: false` (otherwise MCP SQL is always read-only; [MCP](../MCP.md)) |
 | `FBADMIN_SESSION_IDLE_TIMEOUT` | `3600` | Seconds before an idle Query Tool connection is closed |
 | `FBADMIN_TRANSACTION_IDLE_TIMEOUT` | `900` | Seconds before an open Query Tool transaction without activity is rolled back; the tab stays connected and is told. `0`: never ([Transactions](../QUERY_TOOL.md#safety-nets)) |
+| `FBADMIN_SECRET_KEY_FILE` | — | A file with 32 random bytes (raw, base64 or hex) that encrypts saved passwords when no master password is set; keep it outside the data directory. The deb/rpm packages use `/etc/fbadmin/secret.key` through systemd `LoadCredential=` ([Security](../SECURITY.md#saved-passwords-without-a-master-password)) |
+| `FBADMIN_SECRET_KEY_PROTECTION` | on | `off`: don't encrypt saved passwords without a master password (Windows DPAPI, key file, system keychain) |
+| `FBADMIN_KEYRING` | desktop app | `1`: use the system keychain (`keyring` package) outside the desktop app too; `0`: never |
 | `FBADMIN_DEFAULT_AUTOCOMMIT` | `0` | `1`: new Query Tool tabs start with auto-commit on for users who have not chosen in Preferences. Databases tagged production always start off ([Transactions](../QUERY_TOOL.md#transactions)) |
 | `FBADMIN_LOG_LEVEL` | `info` | Same as `--log-level` |
 | `FBADMIN_LOG_FORMAT` | `text` | `json` for structured logs (same as `--log-format`) |

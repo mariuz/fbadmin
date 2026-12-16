@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from . import keyprotect
 from . import ldap as ldap_backend
 from .audit import AuditLog
 from .crypto import (
@@ -55,6 +56,8 @@ class Security:
     def __init__(self, settings: SecuritySettings, state: Any):
         self.settings = settings
         self.state = state
+        self.protection: str | None = None  # single-user mode without a master password: keyprotect's protector
+        self.protection_error: str | None = None
         self.db = SecurityDB(settings.db_file)
         self.sessions = SessionStore(settings.session_lifetime, settings.session_idle)
         self.login_limiter = RateLimiter(*settings.login_rate)
@@ -102,6 +105,7 @@ class Security:
                 log.info("created the administrator %r", username)
             except SecurityError as exc:
                 log.error("the initial administrator was not created: %s", exc.detail)
+        self.protect_saved_passwords()
         # the file holds a password: once an account exists it has done its job
         if file is not None and file.is_file() and self.server_mode and self.db.user_count() > 0:
             try:
@@ -358,6 +362,66 @@ class Security:
         os.chmod(tmp, 0o600)
         tmp.replace(f)
 
+    # --- saved passwords without a master password (single-user mode) --------
+    def protect_saved_passwords(self) -> None:
+        """Encrypt saved passwords with a data key the system protects (see keyprotect), unless a master password
+        is set. Run at start: unwraps the key, or creates one and encrypts the plaintext passwords of older files."""
+        self.protection = self.protection_error = None
+        if self.server_mode or self.settings.master_file.exists():
+            return
+        store = self.state.store
+        f = self.settings.secret_key_file
+        record = keyprotect.read_record(f)
+        if record is not None:
+            try:
+                dek = keyprotect.unwrap(record)
+            except keyprotect.ProtectorUnavailable as exc:
+                # e.g. FBADMIN_SECRET_KEY_FILE missing in this run: leave everything as it is, ask for passwords
+                self.protection_error = str(exc)
+                log.error("saved passwords can't be decrypted: %s", exc)
+                store.encrypted = True
+                return
+            except keyprotect.UnwrapFailed as exc:
+                # another Windows account or machine, another key file: keep a copy, start again without them
+                stamp = time.strftime("%Y%m%d-%H%M%S")
+                for p in (store.path, f):
+                    if p.exists():
+                        shutil.copy2(p, p.with_name(f"{p.name}.unreadable-{stamp}"))
+                dropped = store.forget_encrypted()
+                keyprotect.write_record(f, None)
+                self.protection_error = (f"{dropped} saved password(s) were encrypted for another account, machine "
+                                         "or key file and could not be read; enter them again")
+                log.error("saved passwords can't be decrypted (%s): %d forgotten, the old files are kept as "
+                          "*.unreadable-%s", exc, dropped, stamp)
+            else:
+                store.encrypted = True
+                store.unlock(dek)
+                self.protection = record.get("protector")
+                return
+        kind = keyprotect.available(self.settings.data_dir)
+        if kind is None:
+            if store.plaintext_count():
+                log.warning("saved passwords are stored in plaintext in %s: set a master password, or "
+                            "FBADMIN_SECRET_KEY_FILE (see the security guide)", store.path)
+            return
+        dek = os.urandom(32)
+        try:
+            record = keyprotect.wrap(dek, kind, self.settings.data_dir)
+        except Exception as exc:  # noqa: BLE001 - keychain refused, DPAPI error: stay as before
+            self.protection_error = f"Could not protect saved passwords with {kind}: {exc}"
+            log.error("%s", self.protection_error)
+            return
+        keyprotect.write_record(f, record)
+        migrated = store.enable_encryption(dek)
+        self.protection = kind
+        log.info("saved passwords are encrypted, key protected by %s (%d encrypted now)", kind, migrated)
+
+    def _drop_machine_key(self) -> None:
+        f = self.settings.secret_key_file
+        keyprotect.forget(keyprotect.read_record(f))
+        keyprotect.write_record(f, None)
+        self.protection = self.protection_error = None
+
     def vault_status(self) -> dict[str, Any]:
         store = self._store()
         record = self._vault_record()
@@ -369,15 +433,27 @@ class Security:
             "unlocked": record is not None and store.key is not None,
             "login_bound": login_bound,
             "plaintext_passwords": store.plaintext_count(),
+            # how saved passwords are kept: "master" (master password or login), "keyfile" / "dpapi" / "keyring"
+            # (the system protects the key), or None (plaintext)
+            "protection": "master" if record is not None or self.server_mode else self.protection,
+            "protection_error": self.protection_error,
         }
 
     def vault_setup(self, password: str) -> dict[str, Any]:
         if self._vault_record() is not None:
             raise SecurityError(400, "A master password is already set", "vault_exists")
         self.check_password_strength(password)
-        record, dek = vault_create(password)
+        store = self._store()
+        if not self.server_mode and store.encrypted and store.key is not None:
+            # already encrypted with a key the system protects: the master password takes over the same key
+            dek = store.key
+            record = vault_wrap(dek, password)
+        else:
+            record, dek = vault_create(password)
         self._save_vault_record(record)
-        migrated = self._store().enable_encryption(dek)
+        if not self.server_mode:
+            self._drop_machine_key()
+        migrated = store.enable_encryption(dek)
         return {**self.vault_status(), "migrated": migrated}
 
     def vault_unlock(self, password: str) -> dict[str, Any]:
@@ -415,7 +491,20 @@ class Security:
         if self.server_mode:
             raise SecurityError(400, "In server mode saved passwords are always encrypted", "server_mode")
         self.vault_unlock(password)
-        self._store().disable_encryption()
+        store = self._store()
+        kind = keyprotect.available(self.settings.data_dir)
+        if kind is not None:
+            # keep the passwords encrypted: the system protects the key from now on, instead of plaintext
+            try:
+                keyprotect.write_record(self.settings.secret_key_file,
+                                        keyprotect.wrap(store.key, kind, self.settings.data_dir))  # type: ignore[arg-type]
+            except Exception as exc:  # noqa: BLE001
+                log.error("could not protect saved passwords with %s: %s", kind, exc)
+            else:
+                self._save_vault_record(None)
+                self.protection, self.protection_error = kind, None
+                return self.vault_status()
+        store.disable_encryption()
         self._save_vault_record(None)
         return self.vault_status()
 
@@ -425,9 +514,14 @@ class Security:
         self._save_vault_record(None)
         if self.server_mode:
             self._store().encrypted = True  # a new vault is created at next login / setup
+        else:
+            self._drop_machine_key()
+            self.protect_saved_passwords()  # a new key the system protects, when there is one
         return {**self.vault_status(), "dropped": dropped}
 
     def needs_unlock(self, server_id: str) -> bool:
+        if not self.server_mode and not self.settings.master_file.exists():
+            return False  # no master password to ask for (a key the system protects could not be read)
         try:
             return bool(self.state.store.needs_unlock(server_id))
         except Exception:  # noqa: BLE001
