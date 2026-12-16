@@ -64,13 +64,28 @@ def key_file_path() -> Path | None:
     return None
 
 
+def _system_env() -> dict[str, str]:
+    """The environment for a system program. A PyInstaller build points LD_LIBRARY_PATH at its bundled
+    libraries (OpenSSL...), which a system program such as systemd-creds must not load: restore the
+    original value that PyInstaller keeps in ``<name>_ORIG``, or drop the variable."""
+    env = dict(os.environ)
+    if getattr(sys, "frozen", False):
+        for var in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"):
+            orig = env.pop(f"{var}_ORIG", None)
+            if orig is not None:
+                env[var] = orig
+            else:
+                env.pop(var, None)
+    return env
+
+
 def _read_key_file(path: Path) -> bytes:
     """32 random bytes, stored raw, base64 or hex (``openssl rand -base64 32`` makes one). A ``.cred`` file is a
     key sealed by ``systemd-creds encrypt`` (the Linux packages): decrypted with ``systemd-creds``, as root."""
     if path.suffix == ".cred":
         try:
             out = subprocess.run(["systemd-creds", "decrypt", f"--name={CREDENTIAL_NAME}", str(path), "-"],
-                                 capture_output=True, timeout=60)
+                                 capture_output=True, timeout=60, env=_system_env())
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise ProtectorUnavailable(f"Cannot run systemd-creds to decrypt {path}: {exc}") from None
         if out.returncode != 0:

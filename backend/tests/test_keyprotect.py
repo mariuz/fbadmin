@@ -324,3 +324,15 @@ def test_saved_passwords_page_server_mode(tmp_path, monkeypatch):
         assert [s["password"] for s in c.get("/api/saved-passwords").json()["servers"]] == ["encrypted"] * 2
         assert c.get("/api/auth/vault").json()["unlocked"] is True
     deps.reset_state()
+
+
+def test_system_env_in_a_frozen_build(monkeypatch):
+    """systemd-creds must not load the frozen app's bundled libraries (the OPENSSL_3.4.0 error)."""
+    monkeypatch.setattr(keyprotect.sys, "frozen", True, raising=False)
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/opt/fbadmin-server/_internal")
+    monkeypatch.setenv("LD_LIBRARY_PATH_ORIG", "/usr/local/lib")
+    assert keyprotect._system_env()["LD_LIBRARY_PATH"] == "/usr/local/lib"
+    monkeypatch.delenv("LD_LIBRARY_PATH_ORIG")
+    assert "LD_LIBRARY_PATH" not in keyprotect._system_env()
+    monkeypatch.setattr(keyprotect.sys, "frozen", False)
+    assert keyprotect._system_env()["LD_LIBRARY_PATH"] == "/opt/fbadmin-server/_internal"

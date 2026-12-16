@@ -2,3 +2,4 @@
 self-hosted-runner:
   labels:
     - macos-15-intel   # GitHub-hosted Intel macOS (replaces macos-13, retired December 2025)
+    - ubuntu-26.04     # GitHub-hosted Ubuntu 26.04 (ubuntu-latest since 2026)
