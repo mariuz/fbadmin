@@ -258,8 +258,44 @@ and the flags; regressions come first. A statement's detail shows:
 * a chart of every run's duration over time, one colour per plan;
 * the plans with their runs and medians;
 * a side-by-side diff of the baseline plan and the recent plan;
-* **Open in Query Tool**, and **Accept as the new baseline…**, which makes the current plan and duration
+* **Open in Query Tool**, **Why slower?…** (see [below](#why-slower)), and **Accept as the new baseline…**, which makes the current plan and duration
   normal (the comparison starts again).
+
+### Why slower?
+
+**Why slower?…** in a flagged statement's detail opens a page that explains the regression from fbadmin's
+records and, when it can connect, from the database:
+
+![Why slower: the index the plan lost, the event that explains it and the fix](screenshots/regression-explain.png)
+
+* **When it changed**: the first run with the recent plan, or, with the same plan, the first run that was
+  slower than the baseline allows; **Incident view at that time…** opens the [incident view](INCIDENT.md)
+  there, to see lock waits, errors and the rest of the database around it.
+* **What changed in the plan**, in words: the indices the baseline plan used and the recent one doesn't (and
+  the reverse), the tables now read in full; then the side-by-side diff.
+* **Changes to its tables**: the [timeline](TIMELINE.md) events since its baseline that name its tables or
+  their indices (DDL, dropped objects, rows changed, data loads), and those that change plans for the whole
+  database (restores, engine and ODS upgrades, recomputed selectivity, schema imports), before or after the
+  change.
+* **Indices of its tables** now: their columns, selectivity and whether they are active.
+* **Likely causes**, most likely first, each with the event that explains it and the SQL that fixes or
+  checks it (it only runs when you open it in the Query Tool and run it):
+
+| Cause | When | SQL |
+|---|---|---|
+| the index the baseline plan used no longer exists | it is not in the database (or, without a connection, the timeline has its `DROP INDEX`) | (recreate it: the event shows its definition when fbadmin recorded it) |
+| the index is inactive | `RDB$INDEX_INACTIVE` (or the timeline has its `ALTER INDEX … INACTIVE`) | `ALTER INDEX … ACTIVE;` |
+| the optimizer stopped using an index that is still there | its selectivity may be outdated after the data changed | `SET STATISTICS INDEX …;` |
+| a table is now read in full | the recent plan has a full scan the baseline didn't | |
+| a change to its tables, or to the whole database | a timeline event in the week before it changed | |
+| the same plan, but slower | more data, lock waits or a colder cache | `SET STATISTICS INDEX …;` for its tables' indices |
+
+**AI suggestion.** With the [AI assistant](QUERY_TOOL.md#ai-assistant-opt-in) on (`FBADMIN_AI_PROVIDER`),
+**Ask the AI assistant** sends the statement, both plans, the plan difference, the indices with their
+selectivity, the related events, fbadmin's guess at the causes and the definitions of its tables (never
+table data; IP addresses are masked) and shows why it thinks it got slower, what to do (with SQL) and how
+to confirm it; follow-up questions see the earlier answers. **What is sent…** shows the prompt. Answers are
+kept in memory until fbadmin restarts.
 
 **Alerts.** The `query.regression` alert (see [Alerts](ALERTS.md)) is sent when a statement regresses,
 again when its regression changes (another plan, or newly slower), and once when it is back to normal.
@@ -489,6 +525,8 @@ All under `/api/servers/{sid}/databases/{dbid}/monitoring` unless noted.
 | GET | `/regressions?only=all\|flagged\|regressions` | tracked statements, their medians, plans and flags |
 | GET | `/regressions/{sql_hash}` | a statement's runs and plans |
 | POST | `/regressions/{sql_hash}/accept` | its current behaviour is the new baseline |
+| GET | `/regressions/{sql_hash}/explain?connect=` | why it got slower: change time, plan change, related events, indices, causes |
+| POST | `/regressions/{sql_hash}/explain/ai` | ask the AI assistant (a job; 503 when it is off); `/ai/preview` shows what is sent |
 | POST | `/checkup` `{gstat}` | run a performance check-up (a job) |
 | GET | `/checkup` | the last check-up report and its job |
 | POST | `/checkup/statistics` `{indices: [{name, schema}]}` | recompute selectivity (a job) |

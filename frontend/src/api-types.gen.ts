@@ -4961,6 +4961,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/servers/{server_id}/databases/{db_id}/monitoring/regressions/{sql_hash}/explain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Explain
+         * @description Why the statement got slower: when it changed, what changed in its plan, the changes to its tables
+         *     from the timeline, their indices (missing, inactive, selectivity) and the likely causes with the SQL to
+         *     fix or check each. ``connect=false``: fbadmin's records only.
+         */
+        get: operations["explain_api_servers__server_id__databases__db_id__monitoring_regressions__sql_hash__explain_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/servers/{server_id}/databases/{db_id}/monitoring/regressions/{sql_hash}/explain/ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ai
+         * @description Ask the AI assistant why it got slower (a job; the answer comes with the explanation). 503 when the
+         *     assistant is off.
+         */
+        post: operations["ai_api_servers__server_id__databases__db_id__monitoring_regressions__sql_hash__explain_ai_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/servers/{server_id}/databases/{db_id}/monitoring/regressions/{sql_hash}/explain/ai/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ai Preview
+         * @description Exactly what would be sent to the AI assistant (system prompt and prompt).
+         */
+        post: operations["ai_preview_api_servers__server_id__databases__db_id__monitoring_regressions__sql_hash__explain_ai_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/servers/{server_id}/databases/{db_id}/monitoring/snapshot": {
         parameters: {
             query?: never;
@@ -6794,11 +6857,6 @@ export interface components {
             sources?: string[];
             /** Sql */
             sql?: string | null;
-        };
-        /** AiIn */
-        AiIn: {
-            /** Question */
-            question?: string | null;
         };
         /** AskIn */
         AskIn: {
@@ -9182,6 +9240,11 @@ export interface components {
              */
             text?: string;
         };
+        /** AiIn */
+        fbadmin__api__checkup__AiIn: {
+            /** Question */
+            question?: string | null;
+        };
         /** TextIn */
         fbadmin__api__comments__TextIn: {
             /** Text */
@@ -9462,6 +9525,11 @@ export interface components {
              * @default false
              */
             with_stats?: boolean;
+        };
+        /** AiIn */
+        fbadmin__api__regression_explain__AiIn: {
+            /** Question */
+            question?: string | null;
         };
         /** CheckIn */
         fbadmin__api__replication_setup__CheckIn: {
@@ -19231,7 +19299,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["AiIn"] | null;
+                "application/json": components["schemas"]["fbadmin__api__checkup__AiIn"] | null;
             };
         };
         responses: {
@@ -19267,7 +19335,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["AiIn"] | null;
+                "application/json": components["schemas"]["fbadmin__api__checkup__AiIn"] | null;
             };
         };
         responses: {
@@ -20047,6 +20115,115 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    explain_api_servers__server_id__databases__db_id__monitoring_regressions__sql_hash__explain_get: {
+        parameters: {
+            query?: {
+                connect?: boolean;
+            };
+            header?: never;
+            path: {
+                server_id: string;
+                db_id: string;
+                sql_hash: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ai_api_servers__server_id__databases__db_id__monitoring_regressions__sql_hash__explain_ai_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: string;
+                db_id: string;
+                sql_hash: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["fbadmin__api__regression_explain__AiIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ai_preview_api_servers__server_id__databases__db_id__monitoring_regressions__sql_hash__explain_ai_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: string;
+                db_id: string;
+                sql_hash: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["fbadmin__api__regression_explain__AiIn"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

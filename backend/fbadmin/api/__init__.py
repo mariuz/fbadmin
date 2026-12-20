@@ -59,6 +59,7 @@ from . import tx_safety
 from . import saved_passwords
 from . import inbox
 from . import incident
+from . import regression_explain
 
 ROUTERS: list[APIRouter] = [
     servers.router,
@@ -120,4 +121,5 @@ ROUTERS: list[APIRouter] = [
     saved_passwords.router,
     inbox.router,
     incident.router,
+    regression_explain.router,
 ]

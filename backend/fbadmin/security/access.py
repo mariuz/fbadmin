@@ -598,6 +598,7 @@ _DB_RULES: list[tuple[str, re.Pattern[str], int, Any, str]] = [
     ("POST", re.compile(r"^/datacompare/[^/]+/apply$"), WRITE, None, "whole"),
     ("POST", re.compile(r"^/upgrade/check$"), READ, None, "whole"),
     ("POST", re.compile(r"^/monitoring/advisor$"), READ, None, ""),
+    ("POST", re.compile(r"^/monitoring/regressions/[^/]+/explain/ai(?:/preview)?$"), READ, None, ""),
     ("GET", re.compile(r"^/(?:maintenance|security)(/|$)"), ADMIN, None, ""),
     ("GET", re.compile(r".*"), READ, None, ""),
     ("*", re.compile(r".*"), ADMIN, None, ""),

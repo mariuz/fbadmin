@@ -13,6 +13,7 @@ import { fmtTime } from "../maintenance/api";
 import "../maintenance/maintenance.css";
 import "../monitoring/monitoring.css";
 import "./regressions.css";
+import { openRegressionExplain } from "../regression-explain";
 import { regApi, type RegDetail, type RegSettings, type RegStatement } from "./api";
 
 const sec = (v: number | null | undefined) => (v == null ? "—" : v < 1 ? `${Math.round(v * 1000)} ms` : `${v.toFixed(2)} s`);
@@ -57,6 +58,7 @@ function Detail(props: { sid: string; dbid: string; h: string; onAccepted: () =>
       <pre className="code-block" tabIndex={0} aria-label={t("Statement")}>{d.example}</pre>
       <div className="mt-row">
         <button className="btn small" onClick={() => app.openQueryTool(props.sid, props.dbid, d.example)}><IconTerminal size={12} /> {t("Open in Query Tool")}</button>
+        {a && a.flags.length > 0 && <button className="btn small" onClick={() => openRegressionExplain(app, props.sid, props.dbid, props.h)}>{t("Why slower?…")}</button>}
         {a?.regression && <button className="btn small" onClick={async () => {
           if (!confirm(t("Accept its current plan and duration as normal? The comparison starts again from now."))) return;
           try { await regApi.accept(props.sid, props.dbid, props.h); app.toast(t("Accepted as the new baseline"), "ok"); props.onAccepted(); } catch (e) { app.toast(errMsg(e), "error"); }

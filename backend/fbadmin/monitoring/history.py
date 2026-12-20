@@ -170,6 +170,9 @@ class HistoryStore:
         from . import trace_capture
 
         trace_capture.forget(server_id, db_id)
+        from . import regression_explain
+
+        regression_explain.forget(server_id, db_id)
 
     # ---------------------------------------------------------------- slow statements
     def add_slow(self, server_id: str, db_id: str, sql_text: str, plan: str | None, seconds: float) -> None:
