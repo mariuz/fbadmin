@@ -1,5 +1,5 @@
 /** A textarea that completes @user names (server mode: the fbadmin users; elsewhere a plain textarea). */
-import { useEffect, useId, useRef, useState, type TextareaHTMLAttributes } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type TextareaHTMLAttributes } from "react";
 import { t } from "../../i18n";
 import { getAuth } from "../security/state";
 import { inboxApi } from "./api";
@@ -17,6 +17,13 @@ export function MentionTextarea(props: Props) {
   const [active, setActive] = useState(0);
   const [token, setToken] = useState<{ start: number; q: string } | null>(null);
   const enabled = !!getAuth()?.server_mode;
+  // where the caret goes after a completion: set as soon as React commits the new value, before the next
+  // keystroke is handled (a later animation frame let fast typing land before the caret moved)
+  const caretAfter = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current, c = caretAfter.current;
+    if (el && c !== null && el.value === value) { caretAfter.current = null; el.focus(); el.setSelectionRange(c, c); }
+  }, [value]);
 
   useEffect(() => {
     if (!enabled || !token) { setHits([]); return; }
@@ -37,8 +44,7 @@ export function MentionTextarea(props: Props) {
     onValueChange(next);
     setToken(null);
     setHits([]);
-    const caret = token.start + name.length + 2;
-    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(caret, caret); });
+    caretAfter.current = token.start + name.length + 2;
   };
   const open = hits.length > 0 && !!token;
   return (
