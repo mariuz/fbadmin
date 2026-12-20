@@ -319,6 +319,9 @@ def notify(cr: ChangeRequest, action: str, who: Actor, detail: str = "") -> None
     title = titles.get(action, f"Change request #{cr.number}: {action}")
     msg = f"{title}\nBy {who.username or 'fbadmin'}." + (f"\n\n{detail}" if detail else "") \
         + "\n\nOpen Change requests… on the database to review it."
+    from . import inbox
+
+    inbox.on_change(cr, action, who, detail)  # the author, and the users the text mentions (never raises)
     emit("change.request", level_, title, msg, server_id=cr.server_id, database_id=cr.database_id,
          key=f"change:{cr.id}:{action}", details={"change_id": cr.id, "number": cr.number, "action": action,
                                                   "author": cr.author, "by": who.username}, force=True)

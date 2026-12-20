@@ -15,6 +15,7 @@ import { SideBySide } from "../schema/common";
 import "../maintenance/maintenance.css";
 import "./changes.css";
 import { crApi, type ChangeRequest, type ChangeStatus, type ScriptItem } from "./api";
+import { MentionTextarea } from "../inbox/MentionTextarea";
 
 const STATUS_LABEL: Record<ChangeStatus, string> = {
   open: N_("open"), approved: N_("approved"), rejected: N_("rejected"), withdrawn: N_("withdrawn"),
@@ -54,7 +55,7 @@ function NewRequest(props: { sid: string; dbid: string; draft?: Draft | null; on
         <label className="l" htmlFor="cr-title">{t("Title")}</label>
         <input id="cr-title" className="text" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} placeholder={t("What the change is for")} />
         <label className="l" htmlFor="cr-desc">{t("Description")}</label>
-        <textarea id="cr-desc" className="text" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t("Why, and anything the reviewer should know (optional)")} />
+        <MentionTextarea id="cr-desc" className="text" rows={3} value={description} onValueChange={setDescription} placeholder={t("Why, and anything the reviewer should know (optional)")} />
         <label className="l" htmlFor="cr-kind">{t("Change")}</label>
         <select id="cr-kind" className="text" value={kind} onChange={(e) => setKind(e.target.value as "sql" | "migrations")}>
           <option value="sql">{t("a SQL script")}</option>
@@ -149,7 +150,7 @@ function Detail(props: { id: string; onChanged: () => void }) {
         {(cr.can.approve || cr.can.reject) && (
           <div className="cr-review">
             <label htmlFor="cr-note">{t("Review comment")}</label>
-            <textarea id="cr-note" className="text" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("Required to reject: the author reads it")} />
+            <MentionTextarea id="cr-note" className="text" rows={2} value={note} onValueChange={setNote} placeholder={t("Required to reject: the author reads it")} />
             <div className="mt-row">
               {cr.can.approve && <button className="btn primary small" onClick={() => act(() => crApi.approve(cr.id, note), t("Approved"))}>{t("Approve")}</button>}
               {cr.can.reject && <button className="btn small danger" disabled={!note.trim()} onClick={() => act(() => crApi.reject(cr.id, note), t("Rejected"))}>{t("Reject")}</button>}
@@ -244,7 +245,7 @@ function CommentBox(props: { onSend: (text: string) => Promise<void> }) {
   const [text, setText] = useState("");
   return (
     <div className="mt-row">
-      <textarea id="cr-comment" className="text" rows={2} style={{ flex: 1 }} value={text} onChange={(e) => setText(e.target.value)} />
+      <MentionTextarea id="cr-comment" className="text" rows={2} style={{ flex: 1 }} value={text} onValueChange={setText} />
       <button className="btn small" disabled={!text.trim()} onClick={async () => { await props.onSend(text.trim()); setText(""); }}>{t("Send")}</button>
     </div>
   );

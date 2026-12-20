@@ -75,6 +75,7 @@ nav:
       - SQL notebooks: NOTEBOOKS.md
       - Shareable links: SHAREABLE_LINKS.md
       - Comments: COMMENTS.md
+      - Notifications and @mentions: NOTIFICATIONS.md
       - Data grid: user-guide/data-grid.md
       - Object dialogs: OBJECT_DIALOGS.md
       - PSQL debugging and tests: PSQL_DEBUGGING.md

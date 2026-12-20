@@ -44,3 +44,4 @@ import "./pitr";
 import "./prod-guard";
 import "./tx-safety";
 import "./saved-passwords";
+import "./inbox";

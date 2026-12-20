@@ -30,6 +30,8 @@ The same rule applies to writing comments. In desktop mode there is one user, wh
   same name. Comments go when their notebook is deleted.
 * Each new comment raises the `comment.added` [alert event](ALERTS.md#events). A rule on that event,
   for one database or for all of them, tells a team when someone leaves a note.
+* In server mode, `@name` in a comment notifies that user, if they may see the object or notebook
+  ([Notifications and @mentions](NOTIFICATIONS.md)). Typing `@` suggests user names.
 
 Comments are kept in `<data dir>/comments.json`.
 

@@ -192,6 +192,9 @@ class Security:
         self.tokens.forget_user(user_id)
         self.access.forget_user(user_id)
         self.mfa.forget_user(user_id)
+        from ..inbox import get_store as inbox
+
+        inbox().forget_user(user_id)
         self.db.delete_user(user_id)
         folder = self.state.store.user_path(user_id).parent
         self.state.store.drop_user(user_id)

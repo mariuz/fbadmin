@@ -5,6 +5,7 @@ import { errMsg, useApp } from "../../context";
 import { N_, t } from "../../i18n";
 import { registerObjectTab } from "../../registry";
 import type { Selection } from "../../types";
+import { MentionTextarea } from "../inbox/MentionTextarea";
 import "./comments.css";
 
 export interface CommentTarget {
@@ -51,7 +52,7 @@ export function CommentThread(props: { target: CommentTarget; label: string; onC
             </div>
             {editing?.id === c.id ? (
               <div className="cmt-edit">
-                <textarea className="text" rows={3} aria-label={t("Edit the comment")} value={editing.text} maxLength={4000} onChange={(e) => setEditing({ id: c.id, text: e.target.value })} />
+                <MentionTextarea className="text" rows={3} aria-label={t("Edit the comment")} value={editing.text} maxLength={4000} onValueChange={(v) => setEditing({ id: c.id, text: v })} />
                 <div className="mt-row">
                   <button className="btn small primary" disabled={!editing.text.trim()} onClick={() => act(async () => { await commentsApi.edit(c.id, editing.text); setEditing(null); })}>{t("Save")}</button>
                   <button className="btn small" onClick={() => setEditing(null)}>{t("Cancel")}</button>
@@ -61,7 +62,7 @@ export function CommentThread(props: { target: CommentTarget; label: string; onC
           </li>
         ))}</ol>}
       <div className="cmt-new">
-        <textarea className="text" rows={2} aria-label={t("New comment")} placeholder={t("Add a comment…")} value={text} maxLength={4000} onChange={(e) => setText(e.target.value)}
+        <MentionTextarea className="text" rows={2} aria-label={t("New comment")} placeholder={t("Add a comment… (@name tells a user)")} value={text} maxLength={4000} onValueChange={setText} style={{ flex: 1 }}
           onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && text.trim()) act(async () => { await commentsApi.add(props.target, text.trim()); setText(""); }); }} />
         <button className="btn small primary" disabled={!text.trim()} onClick={() => act(async () => { await commentsApi.add(props.target, text.trim()); setText(""); })}>{t("Comment@@verb")}</button>
       </div>

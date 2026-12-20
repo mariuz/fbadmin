@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from .. import changes as C
+from .. import inbox
 from .. import migrations as M
 from ..notebook_runs import actor, check_statements
 from ..security.access import READ
@@ -177,7 +178,7 @@ def get_one(cid: str):
 
 @router.put("/{cid}")
 def edit(cid: str, body: ChangeEdit):
-    _visible(cid)
+    old_description = _visible(cid).description
     who = actor()
 
     def fn(cr: C.ChangeRequest) -> None:
@@ -203,6 +204,8 @@ def edit(cid: str, body: ChangeEdit):
 
     cr = C.get_store().update(cid, fn)
     C.audit(cr, f"edited (revision {cr.revision})")
+    if cr.description != old_description:  # tell the users the description newly mentions
+        inbox.on_change(cr, "edited", who, cr.description, old_description)
     return _view(cr)
 
 
@@ -212,7 +215,9 @@ def comment(cid: str, body: TextIn):
     if not body.text.strip():
         raise ValueError("Write the comment")
     who = actor()
-    return _view(C.get_store().update(cid, lambda cr: cr.log(who, "comment", body.text.strip())))
+    cr = C.get_store().update(cid, lambda cr: cr.log(who, "comment", body.text.strip()))
+    inbox.on_change(cr, "comment", who, body.text.strip())
+    return _view(cr)
 
 
 @router.post("/{cid}/withdraw")

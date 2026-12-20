@@ -1,0 +1,24 @@
+.inbox { padding: 10px 14px; overflow: auto; height: 100%; box-sizing: border-box; }
+.inbox .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.inbox-hint { margin: 6px 0 8px; font-size: 12px; }
+.inbox-pref, .inbox-admin { display: block; margin: 4px 0 10px; font-size: 12px; }
+.inbox-list { list-style: none; margin: 8px 0; padding: 0; max-width: 900px; }
+.inbox-list li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+.inbox-list li.unread { background: var(--panel-2); }
+.inbox-list li.unread .inbox-title { font-weight: 600; }
+.inbox-main { flex: 1; min-width: 0; }
+.inbox-title { text-align: left; }
+.inbox-text { margin-top: 2px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.inbox-meta { font-size: 11px; margin-top: 2px; }
+.inbox-actions { display: flex; gap: 4px; flex-shrink: 0; }
+.inbox-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 6px; vertical-align: middle; }
+.inbox-bell { position: relative; display: inline-flex; align-items: center; gap: 3px; }
+.inbox-count { min-width: 15px; padding: 0 4px; border-radius: 8px; font-size: 10px; font-weight: 700; line-height: 15px;
+  background: var(--danger); color: var(--on-danger); text-align: center; }
+.mention-wrap { position: relative; display: flex; flex-direction: column; }
+.mention-wrap > textarea { width: 100%; box-sizing: border-box; }
+.mention-list { position: absolute; z-index: 30; top: 100%; left: 0; min-width: 180px; max-height: 200px; overflow: auto;
+  margin: 2px 0 0; padding: 2px 0; list-style: none; background: var(--panel); border: 1px solid var(--border);
+  border-radius: 4px; box-shadow: 0 4px 12px rgba(0, 0, 0, .2); }
+.mention-list li { padding: 3px 10px; cursor: pointer; font-size: 12px; }
+.mention-list li[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }

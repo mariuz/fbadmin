@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 
 from .. import comments as C
+from .. import inbox
 from ..notebook_runs import actor
 from ..security.errors import AccessDenied
 
@@ -63,6 +64,7 @@ def add(body: CommentIn):
         raise ValueError("Write the comment")
     c = C.get_store().add(C.Comment(target=t, text=text, author=who.username, author_id=who.user_id))
     C.notify(c)
+    inbox.on_comment(c, who)
     return C.view(c, who)
 
 
@@ -78,7 +80,9 @@ def edit(cid: str, body: TextIn):
     c, who = _mine(cid)
     if not C.may_change(c, who):
         raise AccessDenied("Only its author can edit a comment")
-    return C.view(C.get_store().update(cid, body.text.strip()), who)
+    new = C.get_store().update(cid, body.text.strip())
+    inbox.on_comment(new, who, old_text=c.text)
+    return C.view(new, who)
 
 
 @router.delete("/{cid}", status_code=204)

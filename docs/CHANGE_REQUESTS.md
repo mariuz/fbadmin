@@ -77,6 +77,10 @@ The `change.request` [alert event](ALERTS.md#events) sends a message when a chan
 approved, rejected, withdrawn, applied or fails. A rule on that event for a database tells its
 reviewers that something waits for them, and tells authors what became of their requests.
 
+In server mode, the author also gets a personal notification when their request is approved, rejected,
+applied, fails or gets a comment, and `@name` in the description, a comment or an approval or rejection
+note notifies that user if they may read the database ([Notifications and @mentions](NOTIFICATIONS.md)).
+
 ## Who may do what
 
 | | Needs |
