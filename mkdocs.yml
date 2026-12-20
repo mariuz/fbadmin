@@ -83,6 +83,7 @@ nav:
       - Schema history in git: SCHEMA_HISTORY.md
       - Schema drift detection: SCHEMA_DRIFT.md
       - Database timeline: TIMELINE.md
+      - Incident view: INCIDENT.md
       - Versioned migrations: MIGRATIONS.md
       - Change requests: CHANGE_REQUESTS.md
       - Data compare: DATA_COMPARE.md

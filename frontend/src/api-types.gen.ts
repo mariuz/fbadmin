@@ -3820,6 +3820,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/servers/{server_id}/databases/{db_id}/incident": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Incident
+         * @description Samples, timeline events, trace errors and statement runs from ``at - before`` to ``at + after``
+         *     (minutes; ``at`` defaults to now). Read from fbadmin's records only: the database is not connected to.
+         */
+        get: operations["incident_api_servers__server_id__databases__db_id__incident_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/servers/{server_id}/databases/{db_id}/info": {
         parameters: {
             query?: never;
@@ -17672,6 +17693,42 @@ export interface operations {
                 "application/json": components["schemas"]["fbadmin__api__databases__ExecuteIn"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    incident_api_servers__server_id__databases__db_id__incident_get: {
+        parameters: {
+            query?: {
+                at?: number | null;
+                before?: number;
+                after?: number;
+            };
+            header?: never;
+            path: {
+                server_id: string;
+                db_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

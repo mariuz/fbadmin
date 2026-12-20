@@ -58,6 +58,7 @@ from . import db_tags
 from . import tx_safety
 from . import saved_passwords
 from . import inbox
+from . import incident
 
 ROUTERS: list[APIRouter] = [
     servers.router,
@@ -118,4 +119,5 @@ ROUTERS: list[APIRouter] = [
     tx_safety.router,
     saved_passwords.router,
     inbox.router,
+    incident.router,
 ]

@@ -587,8 +587,9 @@ def _audit(server_id: str, db_id: str, since, until, include_queries: bool) -> l
 
 def collect(server_id: str, db_id: str, *, since: float | None = None, until: float | None = None,
             categories: list[str] | None = None, q: str | None = None, limit: int = 500,
-            with_audit: bool = False, audit_queries: bool = False) -> dict[str, Any]:
-    """The database's timeline, newest first."""
+            with_audit: bool = False, audit_queries: bool = False, with_database: bool = True) -> dict[str, Any]:
+    """The database's timeline, newest first. ``with_database`` False: only fbadmin's own records (no
+    connection to the database, which may be the one in trouble)."""
     sources: list[tuple[str, Any]] = [
         ("fbadmin", lambda: _local(server_id, db_id, since, until)),
         ("schedules", lambda: _schedules(server_id, db_id, since, until)),
@@ -602,8 +603,9 @@ def collect(server_id: str, db_id: str, *, since: float | None = None, until: fl
     info: dict[str, Any] = {}
     # first: looking at the database records an engine upgrade in fbadmin's own log, read next
     try:
-        evs, info = _database(server_id, db_id, since, until)
-        events += evs
+        if with_database:
+            evs, info = _database(server_id, db_id, since, until)
+            events += evs
     except Exception as exc:  # noqa: BLE001 - the database may be down: the rest still shows
         problems.append({"source": "database", "error": " ".join(str(exc).split()) or exc.__class__.__name__})
     for name, fn in sources:

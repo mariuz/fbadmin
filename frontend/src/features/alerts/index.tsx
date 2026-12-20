@@ -12,6 +12,7 @@ import type { Selection } from "../../types";
 import { IconActivity, IconPlay, IconPlus, IconRefresh, IconTrash } from "../../components/Icons";
 import { Section, useBusy } from "../maintenance/common";
 import { fmtTime } from "../maintenance/api";
+import { openIncident } from "../incident";
 import { aapi, type AlertItem, type Channel, type ChannelKind, type EventInfo, type Rule } from "./api";
 
 const MASK = "********";
@@ -308,7 +309,8 @@ export function AlertsPanel(props: { visible: boolean; serverId?: string; dbId?:
                 <td>{fmtTime(a.time)}</td>
                 <td><span className={"pill al-" + a.level}>{t(a.level)}</span></td>
                 <td style={{ whiteSpace: "normal" }}><b>{a.title}</b><div className="muted small">{a.message}</div></td>
-                <td>{[a.server, a.database].filter(Boolean).join(" / ") || "—"}</td>
+                <td>{[a.server, a.database].filter(Boolean).join(" / ") || "—"}
+                  {a.server_id && a.database_id && <div><button className="linkish small" onClick={() => openIncident(app, a.server_id!, a.database_id!, a.time)}>{t("Investigate…")}</button></div>}</td>
                 <td style={{ whiteSpace: "normal" }}>{(a as { muted?: string }).muted ? <span className="muted">{t("muted: maintenance window {name}", { name: (a as { muted?: string }).muted ?? "" })}</span> : a.deliveries.length === 0 ? <span className="muted">{t("pending")}</span> : a.deliveries.map((d) => (
                   <div key={d.channel_id} className={d.ok ? "ok" : "err"} title={d.error ?? d.result}>{d.ok ? "✓" : "✗"} {d.channel}{d.error ? `: ${d.error}` : ""}</div>
                 ))}</td>

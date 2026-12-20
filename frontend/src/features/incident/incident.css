@@ -1,0 +1,35 @@
+.inc { padding: 10px 14px; overflow: auto; height: 100%; box-sizing: border-box; }
+.inc-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.inc-hint { font-size: 12px; margin: 6px 0; }
+.inc-chart { position: relative; margin: 8px 0 12px; }
+.inc-chart svg { display: block; cursor: crosshair; }
+.inc-label { font-size: 11px; fill: var(--muted); }
+.inc-tick, .inc-max, .inc-empty { font-size: 10px; fill: var(--muted); }
+.inc-grid { stroke: var(--border); stroke-width: 1; }
+.inc-base { stroke: var(--border); stroke-width: 1; }
+.inc-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.inc-line.waits { stroke: var(--danger); }
+.inc-area { fill: var(--accent); opacity: .14; }
+.inc-area.waits { fill: var(--danger); }
+.inc-dot { fill: var(--accent); stroke: var(--panel); stroke-width: 2; }
+.inc-tickmark { fill: var(--text); }
+.inc-tickmark.error { fill: var(--danger); }
+.inc-tickmark.lock { fill: var(--warn); }
+.inc-tickmark.critical { fill: var(--danger); }
+.inc-tickmark.warning { fill: var(--warn); }
+.inc-tickmark.info, .inc-tickmark.event { fill: var(--muted); }
+.inc-mark { cursor: pointer; }
+.inc-at { stroke: var(--text); stroke-width: 2; stroke-dasharray: 4 3; }
+.inc-at-label { font-size: 10px; fill: var(--text); font-weight: 600; }
+.inc-cross { stroke: var(--muted); stroke-width: 1; pointer-events: none; }
+.inc-tip { position: absolute; z-index: 5; max-width: 280px; padding: 6px 8px; font-size: 11px; pointer-events: none;
+  background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 4px 12px rgba(0, 0, 0, .2); }
+.inc-tip-head { font-weight: 600; margin-bottom: 2px; }
+.inc-cards { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.inc-card { flex: 1 1 160px; max-width: 260px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel-2); font-size: 12px; }
+.inc-card strong { display: block; font-size: 15px; margin: 2px 0; }
+.inc-card .muted { overflow: hidden; text-overflow: ellipsis; }
+.inc-lists section { margin-bottom: 14px; }
+.inc-lists h3 { font-size: 13px; margin: 6px 0; }
+.inc-after td:first-child { border-left: 2px dashed var(--border); }
+.inc-sql { white-space: normal; overflow-wrap: anywhere; }

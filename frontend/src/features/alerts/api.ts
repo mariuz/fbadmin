@@ -23,6 +23,7 @@ export interface Delivery { channel_id: string; channel: string; kind: ChannelKi
 export interface AlertItem {
   id: string; event: string; level: "critical" | "warning" | "info" | "resolved"; title: string; message: string;
   server: string | null; database: string | null; time: number; rule: string | null; deliveries: Delivery[];
+  server_id?: string | null; database_id?: string | null;
 }
 
 export const aapi = {

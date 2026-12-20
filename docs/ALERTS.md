@@ -124,7 +124,8 @@ visible.
 
 **Sent alerts** lists the last 500 alerts with the delivery result for each channel. It is
 stored in `<data dir>/alert_history.json`. A failed delivery is recorded there and logged; it
-never stops the job that raised the alert.
+never stops the job that raised the alert. **Investigate…** next to an alert for a database opens the
+[incident view](INCIDENT.md) at the time of the alert.
 
 ## API
 

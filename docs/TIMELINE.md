@@ -1,7 +1,8 @@
 # Database timeline
 
 **Timeline…** (database context menu) shows one history of the database, newest first and grouped by
-day, to answer "what changed before it broke?".
+day, to answer "what changed before it broke?". To see the changes next to lock waits, errors and slow
+statements around one moment, use the [incident view](INCIDENT.md).
 
 ![Database timeline](screenshots/timeline.png)
 
