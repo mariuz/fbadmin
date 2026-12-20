@@ -52,7 +52,7 @@ test("a digest schedule", async () => {
   expect(resp.status(), await resp.text()).toBe(201);
   const s = await resp.json();
   scheduleId = s.id;
-  expect(s.digest).toEqual({ channels: [], days: 14 });
+  expect(s.digest).toEqual({ channels: [], days: 14, tag: null });
   const row = pane().locator("table.grid").first().locator("tbody tr", { hasText: "Weekly shop digest" });
   await row.getByTitle("Run now").click();
   const history = pane().getByRole("region", { name: /History/ });

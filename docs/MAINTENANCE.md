@@ -241,7 +241,11 @@ ones. A maintenance window is a period when work on a database is expected:
   **Do not wait for the window** cancels it. If the window is removed or changed, the request waits for
   the next window that covers its database.
 
-A window covers **this database**, **every database of the server** or **every database**. It is either
+A window covers **this database**, **every database of the server** or **every database**. For the last
+two, **Only databases tagged** narrows it to the databases with an
+[environment tag](PRODUCTION_GUARD.md): "every Sunday from 01:00 to 05:00 for production" is one window.
+The tag is read when it matters, so a database tagged later is covered from then on (and one whose tag
+changes leaves the window); a window for a tag never covers a whole server. It is either
 **recurring**, with a cron expression for when it opens (`0 22 * * *`: every day at 22:00) and how long
 it lasts, or **once**, from a start to an end. Windows can be paused. Times are the fbadmin host's local
 time, as for scheduled jobs.
@@ -249,7 +253,8 @@ time, as for scheduled jobs.
 In server mode, a window for a database needs the *admin* level on it, a window for a whole server the
 *admin* level on the server, and a window for everything an fbadmin administrator. Everyone who sees a
 database sees its windows. Windows are kept in `<data dir>/maintenance_windows.json`; the API is
-`/api/maintenance-windows` (GET, POST, PUT, DELETE).
+`/api/maintenance-windows` (GET, POST, PUT, DELETE). A window's `tag` is an environment tag or `null`;
+`GET /api/maintenance-windows?tag=production` lists the windows for a tag (`untagged`: those without one).
 
 ## Cloud storage targets
 

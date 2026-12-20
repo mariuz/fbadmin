@@ -43,11 +43,16 @@ def _may_change(w: W.Window) -> None:
 
 
 @router.get("")
-def list_windows(server_id: str | None = None, database_id: str | None = None):
-    """Windows visible to the user; with a database, those that cover it."""
+def list_windows(server_id: str | None = None, database_id: str | None = None, tag: str | None = None):
+    """Windows visible to the user; with a database, those that cover it; with ``tag``, the windows for that
+    environment tag (``untagged``: the windows without one)."""
+    from ..fleet import UNTAGGED, check_tag
+
+    tag = check_tag(tag)
     now = time.time()
     out = [W.view(w, now) for w in W.get_store().all() if _visible(w)
-           and (not server_id or w.covers(server_id, database_id))]
+           and (not server_id or w.covers(server_id, database_id))
+           and (tag is None or (w.tag or UNTAGGED) == tag)]
     return sorted(out, key=lambda v: (v["next_start"] or 9e18, v["name"]))
 
 

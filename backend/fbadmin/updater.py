@@ -35,6 +35,7 @@ from typing import Any
 from collections.abc import Callable
 
 from . import __version__
+from .sysenv import system_env
 
 log = logging.getLogger("fbadmin.updater")
 
@@ -209,12 +210,12 @@ def apply(path: Path, kind: str, *, env: dict[str, str] | None = None,
     """Install a downloaded, verified package. ``run``/``restart``/``quit_app`` are injectable for tests."""
     env = os.environ if env is None else env
     if kind == "msi":
-        run(["msiexec", "/i", str(path), "/passive", "/norestart"])
+        run(["msiexec", "/i", str(path), "/passive", "/norestart"], env=system_env())
         if quit_app:
             quit_app()
         return {"action": "installer started; fbadmin closes so it can be replaced"}
     if kind == "dmg":
-        run(["open", str(path)])
+        run(["open", str(path)], env=system_env())
         return {"action": "the disk image is open: drag fbadmin to Applications, then restart fbadmin"}
     if kind == "appimage":
         target = Path(env["APPIMAGE"])
@@ -231,4 +232,5 @@ def apply(path: Path, kind: str, *, env: dict[str, str] | None = None,
 def restart_appimage() -> None:
     """Re-exec the (replaced) AppImage."""
     appimage = os.environ["APPIMAGE"]
-    os.execv(appimage, [appimage, *sys.argv[1:]])  # noqa: S606
+    # the new image sets up its own libraries; do not hand it this one's bundled ones
+    os.execve(appimage, [appimage, *sys.argv[1:]], system_env())  # noqa: S606

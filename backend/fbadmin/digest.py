@@ -4,6 +4,10 @@ errors the continuous trace saw, alerts and comments. Sent to e-mail, Slack or w
 schedule, as the user who scheduled it); e-mails also carry the digest as a Markdown file.
 
 Nothing connects to the database: like the fleet page, the digest reads fbadmin's own records.
+
+With a ``tag`` (production, staging, test, development or untagged), one digest covers every database with that
+environment tag that the user who scheduled it may read, on every server: a status table first, then a section
+per database.
 """
 
 from __future__ import annotations
@@ -11,14 +15,24 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 SLACK_CHARS = 3500
+MAX_TAGGED = 100  # databases in one tagged digest
 
 
 class DigestOptions(BaseModel):
     channels: list[str] = Field(default_factory=list, max_length=20)
     days: int = Field(default=7, ge=1, le=31)  # the period the digest covers
+    # every database with this environment tag instead of the schedule's database alone
+    tag: str | None = Field(default=None, max_length=20)
+
+    @field_validator("tag")
+    @classmethod
+    def _tag(cls, v: str | None) -> str | None:
+        from .fleet import check_tag
+
+        return check_tag(v)
 
 
 def _when(ts: float | None) -> str:
@@ -141,6 +155,55 @@ def render(d: dict[str, Any]) -> str:
     return "\n".join(out) + "\n"
 
 
+def tagged_databases(tag: str) -> list[tuple[str, str]]:
+    """(server id, database id) of every database with ``tag`` the current user may read."""
+    from .api.deps import get_state
+    from .fleet import tag_matches
+    from .links import may_read
+
+    out = []
+    for srv in get_state().store.list():
+        for db in srv.databases:
+            if tag_matches(db, tag) and may_read(srv.id, db.id):
+                out.append((srv.id, db.id))
+    return out
+
+
+_RANK = {"critical": 3, "warning": 2, "ok": 1, "unknown": 0}
+
+
+def collect_tagged(tag: str, days: int, now: float | None = None) -> dict[str, Any]:
+    now = now or time.time()
+    dbs = []
+    for sid, dbid in tagged_databases(tag)[:MAX_TAGGED]:
+        try:
+            dbs.append(collect(sid, dbid, days, now))
+        except Exception:  # noqa: BLE001 - removed while collecting
+            continue
+    dbs.sort(key=lambda d: (-_RANK.get(d["status"], 0), d["server"].lower(), d["database"].lower()))
+    worst = max((d["status"] for d in dbs), key=lambda s: _RANK.get(s, 0), default="unknown")
+    return {"tag": tag, "days": days, "since": now - days * 86400, "until": now, "status": worst,
+            "counts": {k: sum(1 for d in dbs if d["status"] == k) for k in _RANK}, "databases": dbs}
+
+
+def render_tagged(d: dict[str, Any]) -> str:
+    """The tagged digest as Markdown: the status of each database, then each one's section."""
+    label = "untagged databases" if d["tag"] == "untagged" else f"databases tagged {d['tag']}"
+    out = [f"# {len(d['databases'])} {label}: the last {d['days']} day(s)", ""]
+    if not d["databases"]:
+        return "\n".join([*out, "No database has this tag (or you may not read them).", ""])
+    c = d["counts"]
+    out.append(", ".join(f"{c[k]} {k}" for k in ("critical", "warning", "ok", "unknown") if c[k]))
+    out.append("")
+    for db in d["databases"]:
+        out.append(f"- **{db['status']}** {db['database']} ({db['server']})"
+                   + (": " + "; ".join(db["problems"]) if db["problems"] else ""))
+    for db in d["databases"]:
+        section = render(db).replace("# ", "## ", 1)
+        out += ["", section.rstrip("\n")]
+    return "\n".join(out) + "\n"
+
+
 def send(schedule, log) -> dict[str, Any]:
     """The scheduler's entry point for kind ``digest``: collect, render, deliver."""
     import uuid
@@ -149,19 +212,28 @@ def send(schedule, log) -> dict[str, Any]:
     from .alerts.store import get_store as alert_store
 
     opts = schedule.digest or DigestOptions()
-    d = collect(schedule.server_id, schedule.database_id, opts.days)
-    text = render(d)
-    log(f"Digest of {d['database']} over {opts.days} day(s): status {d['status']}")
+    if opts.tag:
+        d = collect_tagged(opts.tag, opts.days)
+        text = render_tagged(d)
+        log(f"Digest of {len(d['databases'])} database(s) tagged {opts.tag} over {opts.days} day(s): "
+            f"status {d['status']}")
+        title = f"Digest: {len(d['databases'])} {opts.tag} database(s), the last {opts.days} day(s)"
+        server, database, fname = None, None, f"digest-{opts.tag}.md"
+    else:
+        d = collect(schedule.server_id, schedule.database_id, opts.days)
+        text = render(d)
+        log(f"Digest of {d['database']} over {opts.days} day(s): status {d['status']}")
+        title = f"Digest: {d['database']} ({d['server']}), the last {opts.days} day(s)"
+        server, database, fname = d["server"], d["database"], f"digest-{d['database']}.md"
     now = time.time()
     alert = {
         "id": uuid.uuid4().hex[:12], "event": "database.digest",
         "level": {"critical": "critical", "warning": "warning"}.get(d["status"], "info"),
-        "title": f"Digest: {d['database']} ({d['server']}), the last {opts.days} day(s)",
+        "title": title,
         "message": text if len(text) <= SLACK_CHARS else text[:SLACK_CHARS] + "\n... (truncated: see the attached digest)",
-        "server_id": schedule.server_id, "database_id": schedule.database_id, "server": d["server"],
-        "database": d["database"], "time": now, "time_text": time.strftime("%Y-%m-%d %H:%M:%S %Z", time.localtime(now)),
-        "rule": schedule.name, "details": d, "attachments": [(f"digest-{d['database']}.md", "text/markdown",
-                                                              text.encode("utf-8"))],
+        "server_id": schedule.server_id, "database_id": schedule.database_id, "server": server,
+        "database": database, "time": now, "time_text": time.strftime("%Y-%m-%d %H:%M:%S %Z", time.localtime(now)),
+        "rule": schedule.name, "details": d, "attachments": [(fname, "text/markdown", text.encode("utf-8"))],
     }
     store = alert_store()
     sent, errors = [], []

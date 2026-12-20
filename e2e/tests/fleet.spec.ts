@@ -66,6 +66,18 @@ test("every database in one table", async () => {
   await page.getByLabel("Show").selectOption("attention");
   await expect(page.getByText("No database matches.")).toBeVisible();
   await page.getByLabel("Show").selectOption("");
+  // the environment tag filter (roadmap 2.6): fleet_a tagged test, filter by it
+  expect((await page.request.put(`/api/servers/${serverId}/databases/${dbIds[0]}/tag`, { data: { tag: "test" } })).status()).toBe(200);
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await expect(a).toContainText("TEST");
+  await page.getByLabel("Environment tag").selectOption("test");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("fleet_a");
+  await page.getByLabel("Environment tag").selectOption("untagged");
+  await expect(rows.filter({ hasText: "fleet_a" })).toHaveCount(0);
+  await expect(rows.filter({ hasText: "fleet_b" })).toHaveCount(1);
+  await page.getByLabel("Environment tag").selectOption("");
+  await expect(rows).toHaveCount(2);
   await b.getByRole("button", { name: "never run" }).click();
   await expect(page.locator(".tab-pane:not(.hidden)")).toContainText("No check-up has run for this database yet.");
   await page.getByRole("tab", { name: "Fleet health" }).click();

@@ -6,7 +6,8 @@
   it opens, and the scheduler applies the change then, as the user who asked for it.
 
 A window covers one database, every database of a server (``database_id`` empty) or everything (``server_id``
-empty). It is **recurring** (a cron expression for when it opens, and how long it lasts) or **once** (a start and
+empty). With an environment ``tag`` (production, staging, test, development), it covers only the databases with
+that tag, on its server or on every server: "every Sunday night for production". It is **recurring** (a cron expression for when it opens, and how long it lasts) or **once** (a start and
 an end). Kept in ``<data dir>/maintenance_windows.json`` (mode 0600).
 """
 
@@ -32,6 +33,7 @@ class Window(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     server_id: str | None = None      # None: every server
     database_id: str | None = None    # None: every database of the server
+    tag: str | None = None            # only the databases with this environment tag (security/prodguard.py)
     kind: Literal["recurring", "once"] = "recurring"
     cron: str | None = Field(default=None, max_length=120)   # recurring: when it opens
     duration_minutes: int = Field(default=120, ge=5, le=7 * 24 * 60)
@@ -46,6 +48,14 @@ class Window(BaseModel):
     def _check(self) -> Window:
         if self.database_id and not self.server_id:
             raise ValueError("A window for a database needs its server")
+        if self.tag is not None:
+            from .security.prodguard import TAGS
+
+            self.tag = self.tag.strip().lower() or None
+            if self.tag is not None and self.tag not in TAGS:
+                raise ValueError(f"Unknown tag {self.tag!r}: use one of {', '.join(TAGS)}")
+            if self.tag and self.database_id:
+                raise ValueError("A window for one database cannot also have a tag: choose one or the other")
         if self.kind == "recurring":
             if not self.cron:
                 raise ValueError("Say when the window opens (a cron expression)")
@@ -58,6 +68,8 @@ class Window(BaseModel):
     def covers(self, server_id: str | None, db_id: str | None) -> bool:
         if self.server_id and self.server_id != server_id:
             return False
+        if self.tag:  # a tagged window covers databases, never a whole server
+            return bool(db_id) and database_tag(server_id, db_id) == self.tag
         return not self.database_id or self.database_id == db_id
 
     def current(self, now: float) -> tuple[float, float] | None:
@@ -81,6 +93,18 @@ class Window(BaseModel):
             return (self.start, self.end) if self.start > now else None
         start = Cron(self.cron).next(datetime.fromtimestamp(now)).timestamp()
         return start, start + self.duration_minutes * 60
+
+
+def database_tag(server_id: str | None, db_id: str | None) -> str | None:
+    """The environment tag of a registered database, None when it has none or is unknown."""
+    if not (server_id and db_id):
+        return None
+    from .api.deps import get_state
+
+    try:
+        return getattr(get_state().store.get_database(server_id, db_id), "tag", None)
+    except Exception:  # noqa: BLE001 - removed, or hidden from the current user
+        return None
 
 
 class WindowStore:

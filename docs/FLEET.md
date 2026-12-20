@@ -18,8 +18,10 @@ databases come first.
 | **Alerts (24 h)** | [alerts](ALERTS.md) sent for the database in the last 24 hours |
 
 Click a cell to open that view of the database. Filter by status (or *needing attention*: critical and
-warning), search by name or problem, and sort by the underlined column headers. The page refreshes every
-minute.
+warning) and by [environment tag](PRODUCTION_GUARD.md) (production, staging, test, development or
+*untagged*; each choice shows how many databases have it), search by name or problem, and sort by the
+underlined column headers. The tag is shown next to the database name, and the tag filter is remembered
+in the browser. The page refreshes every minute.
 
 **Opening the page connects to no database.** The values come from fbadmin's own records, so the page is
 quick with many databases and never asks for a password; a check that never ran shows "never run", a
@@ -50,6 +52,13 @@ e-mail, Slack or webhook channels: what happened over the last 1, 7, 14 or 30 da
   most frequent errors;
 * alerts sent, by event, and new [comments](COMMENTS.md).
 
+**A digest for an environment tag.** Set *Covers* to a tag instead of *this database*, and one message
+covers every database with that tag that the user who scheduled it may read, on every server: a status
+line per database (the worst first), then a section for each, as above. "Every Monday at 7, the
+production databases" is one schedule, not one per database; a database tagged later is included from
+the next run. The schedule still belongs to the database it was created on, which decides who may see
+and change it.
+
 Like this page, the digest connects to no database. E-mails also carry it as a Markdown file. A run
 fails only when no channel could be reached, and every run keeps the digest in the schedule's history.
 In server mode the digest runs as the user who scheduled it.
@@ -61,7 +70,9 @@ come from records any user of that database can open, such as the check-up repor
 
 ## API
 
-The digest is a schedule of kind `digest` with `{"digest": {"channels": [...], "days": 7}}`
-(`/api/schedules`). `GET /api/fleet` returns `{generated_at, counts, databases: [...]}`; each database has `status`,
+The digest is a schedule of kind `digest` with `{"digest": {"channels": [...], "days": 7, "tag": null}}`
+(`/api/schedules`; `tag` set to an environment tag or `untagged` covers every database with it).
+`GET /api/fleet` (`?tag=production`, or `untagged`) returns `{generated_at, counts, tag, tags, databases: [...]}`;
+`tags` counts the databases you may read per tag, whatever the filter. Each database has `tag`, `status`,
 `problems`, `history`, `checkup`, `forecast`, `backup`, `drift`, `changes`, `trace`, `alerts_24h` and
 `schedules`.

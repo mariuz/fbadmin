@@ -33,6 +33,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from ..sysenv import system_env
 from .crypto import _b64d, _b64e, decrypt, encrypt
 
 log = logging.getLogger("fbadmin.security")
@@ -64,19 +65,7 @@ def key_file_path() -> Path | None:
     return None
 
 
-def _system_env() -> dict[str, str]:
-    """The environment for a system program. A PyInstaller build points LD_LIBRARY_PATH at its bundled
-    libraries (OpenSSL...), which a system program such as systemd-creds must not load: restore the
-    original value that PyInstaller keeps in ``<name>_ORIG``, or drop the variable."""
-    env = dict(os.environ)
-    if getattr(sys, "frozen", False):
-        for var in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"):
-            orig = env.pop(f"{var}_ORIG", None)
-            if orig is not None:
-                env[var] = orig
-            else:
-                env.pop(var, None)
-    return env
+_system_env = system_env  # kept for callers and tests
 
 
 def _read_key_file(path: Path) -> bytes:

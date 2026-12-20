@@ -18,6 +18,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from ..sysenv import system_env
 from .common import DIFFERENCES, FAILED, USAGE, CliError, Out, add_db_arg, resolve
 
 ACTIONS = ("status", "dry-run", "apply", "baseline", "repair")
@@ -43,7 +44,7 @@ def _dir_files(args: argparse.Namespace) -> tuple[list[tuple[str, str]], str]:
     if not ref:  # the commit of the checkout, when the directory is in a git repository
         try:
             p = subprocess.run(["git", "-C", str(d), "rev-parse", "--short=10", "HEAD"], capture_output=True,
-                               text=True, timeout=10)
+                               text=True, timeout=10, env=system_env())
             ref = f"{d.name}@{p.stdout.strip()}" if p.returncode == 0 and p.stdout.strip() else str(d)
         except (OSError, subprocess.TimeoutExpired):
             ref = str(d)

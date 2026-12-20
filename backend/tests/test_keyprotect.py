@@ -336,3 +336,21 @@ def test_system_env_in_a_frozen_build(monkeypatch):
     assert "LD_LIBRARY_PATH" not in keyprotect._system_env()
     monkeypatch.setattr(keyprotect.sys, "frozen", False)
     assert keyprotect._system_env()["LD_LIBRARY_PATH"] == "/opt/fbadmin-server/_internal"
+
+
+def test_git_runs_without_the_frozen_libraries(monkeypatch, tmp_path):
+    """git, like systemd-creds, must not inherit a frozen build's bundled libraries."""
+    from fbadmin import sysenv
+    from fbadmin.schemahistory import gitrepo
+    monkeypatch.setattr(sysenv.sys, "frozen", True, raising=False)
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/opt/fbadmin/_internal")
+    monkeypatch.delenv("LD_LIBRARY_PATH_ORIG", raising=False)
+    seen = {}
+
+    def fake_run(cmd, **kw):
+        seen.update(kw["env"])
+        return __import__("subprocess").CompletedProcess(cmd, 0, "git version 2.50.0\n", "")
+    monkeypatch.setattr(gitrepo.subprocess, "run", fake_run)
+    monkeypatch.setattr(gitrepo, "git_binary", lambda: "git")
+    assert gitrepo.git_version() == "2.50.0"
+    assert "LD_LIBRARY_PATH" not in seen

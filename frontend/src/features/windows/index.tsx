@@ -9,10 +9,12 @@ import { registerMenu, registerTabKind } from "../../registry";
 import { IconPlus, IconRefresh } from "../../components/Icons";
 import { Check, Section } from "../maintenance/common";
 import { fmtTime } from "../maintenance/api";
+import { TAG_NAMES } from "../../dbtag";
+import { TagSelect } from "../../dbtag-select";
 import "../maintenance/maintenance.css";
 
 export interface MWindow {
-  id: string; name: string; server_id: string | null; database_id: string | null; kind: "recurring" | "once";
+  id: string; name: string; server_id: string | null; database_id: string | null; tag: string | null; kind: "recurring" | "once";
   cron: string | null; duration_minutes: number; start: number | null; end: number | null; mute_alerts: boolean; enabled: boolean;
   created_by: string | null; open: boolean; open_until: number | null; next_start: number | null; next_end: number | null;
 }
@@ -33,12 +35,15 @@ function WindowsTab(props: { serverId: string; dbId: string; visible: boolean })
   const [form, setForm] = useState<(Body & { scope: "db" | "server" | "all"; from: string; to: string }) | null>(null);
   const load = () => api.list(sid, dbid).then(setItems).catch((e) => app.toast(errMsg(e), "error"));
   useEffect(() => { if (props.visible) load(); }, [props.visible]);
-  const scopeLabel = (w: MWindow) => (!w.server_id ? t("every database") : !w.database_id ? t("every database of the server") : t("this database"));
+  const scopeLabel = (w: MWindow) => w.tag
+    ? (!w.server_id ? t("databases tagged {tag}", { tag: t(TAG_NAMES[w.tag] ?? w.tag) }) : t("databases of the server tagged {tag}", { tag: t(TAG_NAMES[w.tag] ?? w.tag) }))
+    : (!w.server_id ? t("every database") : !w.database_id ? t("every database of the server") : t("this database"));
   const now = Date.now() / 1000;
   const save = async () => {
     if (!form) return;
     const { scope, from, to, ...b } = form;
     const body: Body = { ...b, server_id: scope === "all" ? null : sid, database_id: scope === "db" ? dbid : null,
+      tag: scope === "db" ? null : b.tag || null,
       start: b.kind === "once" ? fromLocal(from) : null, end: b.kind === "once" ? fromLocal(to) : null, cron: b.kind === "recurring" ? b.cron : null };
     try { await api.create(body); app.toast(t("Saved"), "ok"); setForm(null); load(); } catch (e) { app.toast(errMsg(e), "error"); }
   };
@@ -49,7 +54,7 @@ function WindowsTab(props: { serverId: string; dbId: string; visible: boolean })
         right={<>
           <button className="btn small" onClick={load} aria-label={t("Refresh")}><IconRefresh size={12} /></button>
           <button className="btn primary small" onClick={() => setForm({ name: t("Nightly maintenance"), scope: "db", kind: "recurring", cron: "0 22 * * *", duration_minutes: 120,
-            start: null, end: null, mute_alerts: true, enabled: true, server_id: sid, database_id: dbid, from: local(now + 3600), to: local(now + 3 * 3600) })}><IconPlus size={12} /> {t("New window")}</button>
+            start: null, end: null, mute_alerts: true, enabled: true, server_id: sid, database_id: dbid, tag: null, from: local(now + 3600), to: local(now + 3 * 3600) })}><IconPlus size={12} /> {t("New window")}</button>
         </>}>
         {items.length === 0 ? <div className="muted">{t("No maintenance window covers this database.")}</div> : (
           <div className="grid-wrap" tabIndex={0} role="region" aria-label={t("Maintenance windows")}><table className="grid">
@@ -78,6 +83,10 @@ function WindowsTab(props: { serverId: string; dbId: string; visible: boolean })
           <select id="mw-scope" className="text" value={form.scope} onChange={(e) => setForm({ ...form, scope: e.target.value as "db" | "server" | "all" })}>
             <option value="db">{t("this database")}</option><option value="server">{t("every database of the server")}</option><option value="all">{t("every database")}</option>
           </select>
+          {form.scope !== "db" && <>
+            <label className="l" htmlFor="mw-tag">{t("Only databases tagged")}</label>
+            <TagSelect id="mw-tag" value={form.tag ?? ""} onChange={(v) => setForm({ ...form, tag: v || null })} empty={t("any tag, or none")} />
+          </>}
           <label className="l" htmlFor="mw-kind">{t("Kind")}</label>
           <select id="mw-kind" className="text" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as "recurring" | "once" })}>
             <option value="recurring">{t("recurring")}</option><option value="once">{t("once")}</option>

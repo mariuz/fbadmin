@@ -3,9 +3,10 @@ import { useEffect, useState } from "react";
 import { request } from "../../api";
 import { t } from "../../i18n";
 import type { HistoryItem } from "../maintenance/api";
+import { TagSelect } from "../../dbtag-select";
 
-export interface DigestOptions { channels: string[]; days: number }
-export const defaultDigestOptions = (): DigestOptions => ({ channels: [], days: 7 });
+export interface DigestOptions { channels: string[]; days: number; tag?: string | null }
+export const defaultDigestOptions = (): DigestOptions => ({ channels: [], days: 7, tag: null });
 interface Channel { id: string; name: string; kind: string; enabled: boolean }
 
 export function DigestOptionsForm(props: { value: DigestOptions; onChange: (v: DigestOptions) => void }) {
@@ -16,6 +17,10 @@ export function DigestOptionsForm(props: { value: DigestOptions; onChange: (v: D
     <div className="form mform">
       <span className="l" />
       <div className="muted" style={{ fontSize: 12 }}>{t("One message with what happened to the database over the period: its status, the check-up, the capacity forecast, query regressions, backups, change requests, errors seen by the trace, alerts and comments. No database connection is needed.")}</div>
+      <label className="l" htmlFor="dg-tag">{t("Covers")}</label>
+      <TagSelect id="dg-tag" value={v.tag ?? ""} onChange={(tag) => props.onChange({ ...v, tag: tag || null })}
+        empty={t("this database")} untagged />
+      {v.tag && <><span className="l" /><div className="muted" style={{ fontSize: 12 }}>{t("Every database with this tag that you may read, on every server: a status line for each, then a section per database.")}</div></>}
       <label className="l" htmlFor="dg-days">{t("Period")}</label>
       <select id="dg-days" className="text" value={v.days} onChange={(e) => props.onChange({ ...v, days: Number(e.target.value) })}>
         {[1, 7, 14, 30].map((d) => <option key={d} value={d}>{t("the last {n} day(s)", { n: d })}</option>)}

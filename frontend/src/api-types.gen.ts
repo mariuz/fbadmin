@@ -1507,6 +1507,7 @@ export interface paths {
         /**
          * Fleet Health
          * @description One row per database: history, check-up, forecast, backup, drift, change requests, trace, alerts.
+         *     ``tag`` keeps the databases with that environment tag (production, staging, test, development or untagged).
          */
         get: operations["fleet_health_api_fleet_get"];
         put?: never;
@@ -2019,7 +2020,8 @@ export interface paths {
         };
         /**
          * List Windows
-         * @description Windows visible to the user; with a database, those that cover it.
+         * @description Windows visible to the user; with a database, those that cover it; with ``tag``, the windows for that
+         *     environment tag (``untagged``: the windows without one).
          */
         get: operations["list_windows_api_maintenance_windows_get"];
         put?: never;
@@ -7250,6 +7252,8 @@ export interface components {
              * @default 7
              */
             days?: number;
+            /** Tag */
+            tag?: string | null;
         };
         /** DriftOptions */
         DriftOptions: {
@@ -8919,6 +8923,8 @@ export interface components {
             server_id?: string | null;
             /** Start */
             start?: number | null;
+            /** Tag */
+            tag?: string | null;
         };
         /** GrantIn */
         fbadmin__api__access__GrantIn: {
@@ -12653,7 +12659,9 @@ export interface operations {
     };
     fleet_health_api_fleet_get: {
         parameters: {
-            query?: never;
+            query?: {
+                tag?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -12667,6 +12675,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -13700,6 +13717,7 @@ export interface operations {
             query?: {
                 server_id?: string | null;
                 database_id?: string | null;
+                tag?: string | null;
             };
             header?: never;
             path?: never;

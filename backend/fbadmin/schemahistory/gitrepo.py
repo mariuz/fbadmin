@@ -15,6 +15,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from ..sysenv import system_env
+
 TIMEOUT = 60
 PUSH_TIMEOUT = 180
 SHA = re.compile(r"^[0-9a-fA-F]{4,64}$")
@@ -40,7 +42,8 @@ def git_binary() -> str:
 
 def git_version() -> str | None:
     try:
-        out = subprocess.run([git_binary(), "--version"], capture_output=True, text=True, timeout=10)
+        out = subprocess.run([git_binary(), "--version"], capture_output=True, text=True, timeout=10,
+                             env=system_env())
         return out.stdout.strip().removeprefix("git version ").strip() or None
     except (GitError, OSError, subprocess.SubprocessError):
         return None
@@ -73,7 +76,7 @@ class Repo:
 
     # ------------------------------------------------------------------ plumbing
     def _env(self, extra: dict[str, str] | None = None) -> dict[str, str]:
-        env = dict(os.environ)
+        env = system_env()
         env.update({"GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C", "LANG": "C", "GIT_PAGER": "cat",
                     "GIT_ASKPASS": "", "SSH_ASKPASS": ""})
         if extra:

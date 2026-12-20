@@ -10,6 +10,7 @@ router = APIRouter(prefix="/api/fleet", tags=["monitoring"])
 
 
 @router.get("")
-def fleet_health():
-    """One row per database: history, check-up, forecast, backup, drift, change requests, trace, alerts."""
-    return F.fleet()
+def fleet_health(tag: str | None = None):
+    """One row per database: history, check-up, forecast, backup, drift, change requests, trace, alerts.
+    ``tag`` keeps the databases with that environment tag (production, staging, test, development or untagged)."""
+    return F.fleet(tag=tag)

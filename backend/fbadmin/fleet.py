@@ -17,6 +17,23 @@ BACKUP_WARN_HOURS = 36    # newest backup older than this: warning
 BACKUP_CRIT_HOURS = 24 * 7
 SAMPLE_STALE = 3600       # tracked, but no sample for an hour: warning
 RANK = {"critical": 3, "warning": 2, "ok": 1, "unknown": 0}
+UNTAGGED = "untagged"     # the tag filter value for databases without an environment tag
+
+
+def check_tag(tag: str | None) -> str | None:
+    """A tag filter: one of the environment tags (security/prodguard.py), ``untagged``, or None for all."""
+    from .security.prodguard import TAGS
+
+    tag = (tag or "").strip().lower() or None
+    if tag is not None and tag not in (*TAGS, UNTAGGED):
+        raise ValueError(f"Unknown tag {tag!r}: use one of {', '.join((*TAGS, UNTAGGED))}")
+    return tag
+
+
+def tag_matches(db, tag: str | None) -> bool:
+    if tag is None:
+        return True
+    return (getattr(db, "tag", None) or UNTAGGED) == tag
 
 
 def _checkup(sid: str, dbid: str, hist: list[dict]) -> dict[str, Any] | None:
@@ -59,6 +76,7 @@ def row(sid: str, srv, db, *, hist: list[dict], changes: list, alerts: list[dict
     cfg = trace_capture.config(sid, db.id)
     r: dict[str, Any] = {
         "server_id": sid, "server": srv.name, "database_id": db.id, "database": db.name,
+        "tag": getattr(db, "tag", None),
         "history": {"tracked": bool(tracked), "last_sample": (tracked or {}).get("last_sample"),
                     "error": (tracked or {}).get("last_error")},
         "checkup": _checkup(sid, db.id, hist),
@@ -111,7 +129,9 @@ def row(sid: str, srv, db, *, hist: list[dict], changes: list, alerts: list[dict
     return r
 
 
-def fleet(now: float | None = None) -> dict[str, Any]:
+def fleet(now: float | None = None, tag: str | None = None) -> dict[str, Any]:
+    """Every database the user may see; with ``tag``, only those with that environment tag (or ``untagged``).
+    ``tags`` counts the visible databases per tag, whatever the filter, for the filter's choices."""
     from . import changes as CR
     from .alerts.engine import get_engine
     from .api.deps import get_state
@@ -131,10 +151,16 @@ def fleet(now: float | None = None) -> dict[str, Any]:
         recent = [a for a in get_engine().recent(2000) if a.get("time", 0) >= now - 86400]
     except Exception:  # noqa: BLE001
         recent = []
+    tag = check_tag(tag)
     rows = []
+    tags: dict[str, int] = {}
     for srv in st.store.list():
         for db in srv.databases:
             if not may_read(srv.id, db.id):
+                continue
+            key = getattr(db, "tag", None) or UNTAGGED
+            tags[key] = tags.get(key, 0) + 1
+            if not tag_matches(db, tag):
                 continue
             ids = set(by_db.get((srv.id, db.id), []))
             hist = [h for h in history if h.get("schedule_id") in ids]
@@ -143,5 +169,5 @@ def fleet(now: float | None = None) -> dict[str, Any]:
                             alerts=[a for a in recent if (a.get("server_id"), a.get("database_id")) == (srv.id, db.id)]))
     rows.sort(key=lambda r: (-RANK[r["status"]], r["server"].lower(), r["database"].lower()))
     counts = {k: sum(1 for r in rows if r["status"] == k) for k in RANK}
-    return {"generated_at": now, "databases": rows, "counts": counts,
+    return {"generated_at": now, "databases": rows, "counts": counts, "tag": tag, "tags": tags,
             "thresholds": {"backup_warn_hours": BACKUP_WARN_HOURS, "backup_crit_hours": BACKUP_CRIT_HOURS}}
