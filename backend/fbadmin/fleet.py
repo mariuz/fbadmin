@@ -229,6 +229,24 @@ def _db():
     return store
 
 
+def _every_server(st) -> list:
+    """Every registered server, whoever registered it: in server mode the shared ones and each user's own (the
+    scheduler thread has no signed-in user to scope the store to)."""
+    from .security.servers import UserScopedStore
+
+    store = st.store
+    if not isinstance(store, UserScopedStore):
+        return store.list()
+    out = list(store.shared.list())
+    seen = {s.id for s in out}
+    for u in st.security.db.list_users():
+        for s in store.user_store(int(u["id"])).list():
+            if s.id not in seen:
+                seen.add(s.id)
+                out.append(s)
+    return out
+
+
 def snapshot(now: float | None = None) -> int:
     """Record the status and problems of every registered database (no access filter: a background job)."""
     from .api.deps import get_state
@@ -236,7 +254,7 @@ def snapshot(now: float | None = None) -> int:
     now = now or time.time()
     ctx = _context(now)
     out = []
-    for srv in get_state().store.list():
+    for srv in _every_server(get_state()):
         for db in srv.databases:
             try:
                 r = _row(ctx, srv, db, now)

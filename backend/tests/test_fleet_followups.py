@@ -106,3 +106,19 @@ def test_saved_filters(srv):  # noqa: F811
     assert fleet_filters.get_store().list(f"user:{uid}")
     assert c.delete(f"/api/admin/users/{uid}").status_code in (200, 204)
     assert fleet_filters.get_store().list(f"user:{uid}") == []
+
+
+def test_snapshot_in_server_mode(srv):  # noqa: F811
+    """The scheduler thread has no signed-in user: the snapshot covers every user's servers and the shared ones."""
+    from fbadmin.security.sessions import current_principal
+
+    c = srv
+    login(c, "admin@example.org", ADMIN_PW)
+    assert c.post("/api/admin/users", json={"username": "dave", "password": "dave-password", "role": "user"}).status_code == 201
+    a = c.post("/api/servers", json={"name": "mine", "host": "h"}).json()
+    c.post(f"/api/servers/{a['id']}/databases", json={"name": "a", "path": "/db/a.fdb"})
+    _switch(c, "dave", "dave-password")
+    d = c.post("/api/servers", json={"name": "daves", "host": "h"}).json()
+    c.post(f"/api/servers/{d['id']}/databases", json={"name": "d", "path": "/db/d.fdb"})
+    assert current_principal.get() is None
+    assert F.snapshot(time.time() - 25 * 3600) == 2
