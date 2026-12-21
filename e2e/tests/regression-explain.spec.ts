@@ -7,7 +7,8 @@ import { FB, expand, treeRow, shot } from "./fixtures";
 /**
  * Roadmap 2.6: explain a regression. A statement that got slower after its index was made inactive: "Why
  * slower?…" in its regression detail shows when it changed, the index the plan lost, the timeline event,
- * the index state and the SQL that fixes it. (backend/tests/test_regression_explain.py covers the rest.)
+ * the index state and the SQL that fixes it. Its deadlocks lead from the fleet page and the error log to its
+ * regression history. (backend/tests/test_regression_explain.py and test_errors_regressions.py cover the rest.)
  */
 test.describe.configure({ mode: "serial" });
 
@@ -78,4 +79,24 @@ test("why a statement got slower, and the fix", async () => {
   // the fix opens in the Query Tool; the incident view opens at the time it changed
   await causes.first().getByRole("button", { name: "Open in Query Tool" }).click();
   await expect(page.locator(".tab-pane:not(.hidden) .cm-content")).toContainText("ALTER INDEX IX_ORDERS_DATE ACTIVE;");
+});
+
+test("errors next to the regression: fleet page, error log, regression history", async () => {
+  await page.locator(".topbar").getByRole("button", { name: "Overview" }).click();
+  await page.locator(".tab-pane:not(.hidden)").getByRole("button", { name: "Fleet health" }).click();
+  const row = page.getByRole("region", { name: "Fleet health" }).getByRole("row", { name: new RegExp(SERVER) });
+  await expect(row).toContainText("5 lock conflict(s)");
+  await expect(row).toContainText("1 new kind(s)");
+  await expect(row).toContainText("1 new kind(s) of error in 24 h");
+  await row.getByRole("button", { name: /lock conflict/ }).click();
+  const log = page.locator(".tab-pane:not(.hidden)").getByRole("region", { name: "Errors seen by the trace" });
+  await expect(log).toContainText("deadlock");
+  await expect(log).toContainText("regressed");
+  await log.getByRole("button", { name: "Regression history" }).click();
+  const pane = page.locator(".tab-pane:not(.hidden)");
+  await expect(pane.getByRole("table", { name: "Errors of this statement" })).toContainText("deadlock");
+  await expect(pane).toContainText("Errors of this statement seen by the trace (5)");
+  await expect(pane.getByRole("row", { name: /select o.id,o.total/ })).toHaveAttribute("aria-selected", "true");
+  const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
 });

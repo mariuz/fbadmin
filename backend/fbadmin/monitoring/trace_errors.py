@@ -23,6 +23,7 @@ from typing import Any
 KEEP_DAYS = 30
 NEW_DAYS = 7            # an error code not seen for this long is "new"
 SPIKE_FACTOR = 5.0      # an hour with this many times the usual hourly count...
+TOP_STATEMENTS = 5      # statements listed per error group
 SPIKE_MIN = 20          # ...and at least this many errors is a spike
 GENERIC = {335544569, 335544436, 335544382, 336397208, 336397207, 335544342, 335544343}
 LOCK = {335544336, 335544345, 335544510, 335544878, 335545096, 335544451}
@@ -116,15 +117,88 @@ def groups(server_id: str, db_id: str, hours: float = 24, now: float | None = No
             seen_before = s._db.execute("SELECT 1 FROM trace_errors WHERE server_id = ? AND db_id = ? AND code = ? "
                                         "AND ts < ? AND ts >= ? LIMIT 1",
                                         (server_id, db_id, code, first, first - NEW_DAYS * 86400)).fetchone()
+            top = s._db.execute("SELECT MAX(sql_text), COUNT(*), MAX(ts) FROM trace_errors WHERE server_id = ? AND "
+                                "db_id = ? AND code = ? AND ts >= ? AND sql_text IS NOT NULL GROUP BY sql_hash "
+                                "ORDER BY COUNT(*) DESC LIMIT 500", (server_id, db_id, code, since)).fetchall()
             out.append({"code": code, "message": msg, "category": cat, "count": n, "first": first, "last": last,
                         "users": users, "statements": stmts, "example_sql": ex[0] if ex else None,
                         "example_user": ex[1] if ex else None, "detail": ex[2] if ex else None,
-                        "new": seen_before is None})
+                        "new": seen_before is None,
+                        "by_statement": [{"sql": t, "count": c, "last": lt} for t, c, lt in top]})
         hourly = s._db.execute("SELECT CAST(ts / 3600 AS INTEGER), COUNT(*), SUM(category = 'lock') FROM trace_errors "
                                "WHERE server_id = ? AND db_id = ? AND ts >= ? GROUP BY 1 ORDER BY 1",
                                (server_id, db_id, since)).fetchall()
+    _link_regressions(server_id, db_id, out)
     return {"hours": hours, "total": sum(g["count"] for g in out), "lock": sum(g["count"] for g in out if g["category"] == "lock"),
             "groups": out, "hourly": [{"ts": h * 3600, "count": c, "lock": lk or 0} for h, c, lk in hourly]}
+
+
+def _link_regressions(server_id: str, db_id: str, groups_: list[dict[str, Any]]) -> None:
+    """Each statement of an error group gets its query-regression fingerprint, and whether that statement is
+    tracked there (with its flags), so the error log links to the statement's regression history."""
+    from . import history, regressions as R
+
+    for g in groups_:  # the same statement with other literals or spacing: one entry
+        merged: dict[str, dict[str, Any]] = {}
+        for st in g["by_statement"]:
+            h = R.sql_hash(st["sql"])
+            m = merged.setdefault(h, {"sql": st["sql"], "count": 0, "last": 0, "sql_hash": h})
+            m["count"] += st["count"]
+            m["last"] = max(m["last"], st["last"])
+        g["by_statement"] = sorted(merged.values(), key=lambda m: -m["count"])[:TOP_STATEMENTS]
+    stmts = [st for g in groups_ for st in g["by_statement"]]
+    if not stmts:
+        return
+    store = history.get_store()
+    R._ensure(store)
+    hashes = sorted({st["sql_hash"] for st in stmts})
+    with store._lock:
+        known = {r[0] for r in store._db.execute(
+            f"SELECT sql_hash FROM stmt_texts WHERE server_id = ? AND db_id = ? AND sql_hash IN ({','.join('?' * len(hashes))})",
+            (server_id, db_id, *hashes))}
+    flags = {}
+    if known:
+        flags = {i["sql_hash"]: i for i in R.analyze(store, server_id, db_id, store.get_settings()) if i["sql_hash"] in known}
+    for st in stmts:
+        a = flags.get(st["sql_hash"])
+        st["tracked"] = st["sql_hash"] in known
+        st["regression"] = bool(a and a["regression"])
+        st["flags"] = a["flags"] if a else []
+
+
+def by_statement(server_id: str, db_id: str, since: float) -> dict[str, dict[str, Any]]:
+    """Errors since ``since`` per query-regression fingerprint: count, lock conflicts, last time and the codes."""
+    from . import regressions as R
+
+    s = _store()
+    with s._lock:
+        rows = s._db.execute("SELECT MAX(sql_text), code, MAX(message), category, COUNT(*), MAX(ts) FROM trace_errors "
+                             "WHERE server_id = ? AND db_id = ? AND ts >= ? AND sql_text IS NOT NULL "
+                             "GROUP BY sql_hash, code, category", (server_id, db_id, since)).fetchall()
+    out: dict[str, dict[str, Any]] = {}
+    for sql, code, msg, cat, n, last in rows:
+        e = out.setdefault(R.sql_hash(sql), {"count": 0, "lock": 0, "last": 0, "codes": []})
+        e["count"] += n
+        e["lock"] += n if cat == "lock" else 0
+        e["last"] = max(e["last"], last)
+        e["codes"].append({"code": code, "message": msg, "category": cat, "count": n, "last": last})
+    for e in out.values():
+        e["codes"].sort(key=lambda c: -c["count"])
+    return out
+
+
+def counts(server_id: str, db_id: str, since: float) -> dict[str, int]:
+    """For the fleet page: errors since ``since``, lock conflicts among them, and kinds of error not seen in the
+    NEW_DAYS before."""
+    s = _store()
+    with s._lock:
+        total, lock = s._db.execute("SELECT COUNT(*), COALESCE(SUM(category = 'lock'), 0) FROM trace_errors "
+                                    "WHERE server_id = ? AND db_id = ? AND ts >= ?", (server_id, db_id, since)).fetchone()
+        new = s._db.execute(
+            "SELECT COUNT(DISTINCT code) FROM trace_errors t WHERE server_id = ? AND db_id = ? AND ts >= ? AND NOT EXISTS "
+            "(SELECT 1 FROM trace_errors o WHERE o.server_id = t.server_id AND o.db_id = t.db_id AND o.code = t.code "
+            "AND o.ts < ? AND o.ts >= ?)", (server_id, db_id, since, since, since - NEW_DAYS * 86400)).fetchone()[0]
+    return {"total": total, "lock": lock, "new_kinds": new}
 
 
 def check_alerts(server_id: str, db_id: str, db_name: str, now: float | None = None) -> list[str]:

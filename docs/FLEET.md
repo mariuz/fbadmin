@@ -15,6 +15,7 @@ databases come first.
 | **Drift** | the newest [schema drift check](SCHEMA_DRIFT.md) |
 | **Change requests** | [change requests](CHANGE_REQUESTS.md) open, approved and failed |
 | **History / trace** | when the [history](MONITORING.md#history) was last sampled, and the state of the [continuous trace](MONITORING.md#continuous-trace) |
+| **Errors (24 h)** | errors the [continuous trace](MONITORING.md#continuous-trace) saw in the last 24 hours, the lock conflicts among them, and the kinds of error not seen in the week before; *–* when the trace is off and saw none |
 | **Alerts (24 h)** | [alerts](ALERTS.md) sent for the database in the last 24 hours |
 
 Click a cell to open that view of the database. Filter by status (or *needing attention*: critical and
@@ -35,7 +36,7 @@ database without a backup schedule "not scheduled". For live reachability, sizes
 | a critical check-up finding | a check-up warning |
 | a critical forecast finding (a limit within 30 days, or 95 % used) | a forecast warning (within 180 days, or 80 % used) |
 | the newest scheduled backup failed, or the newest successful one is more than a week old | the newest successful backup is more than 36 hours old |
-| a critical alert in the last 24 hours | schema drift, a failed change request, sampling errors or no sample for an hour, the continuous trace not running |
+| a critical alert in the last 24 hours | schema drift, a failed change request, sampling errors or no sample for an hour, the continuous trace not running, a new kind of error in 24 hours |
 
 ## Weekly digest
 

@@ -66,6 +66,12 @@ function Detail(props: { sid: string; dbid: string; h: string; onAccepted: () =>
         {d.accepted_at && <span className="muted">{t("Baseline restarted {time}", { time: fmtTime(d.accepted_at) })}</span>}
       </div>
       <RunsChart d={d} />
+      {d.errors && <div className="grid-wrap"><table className="grid" aria-label={t("Errors of this statement")}>
+        <caption className="reg-cap">{t("Errors of this statement seen by the trace ({n}), over the baseline and recent runs", { n: d.errors.count })}</caption>
+        <thead><tr><th>{t("Error")}</th><th className="num">{t("Count")}</th><th>{t("Last seen")}</th></tr></thead>
+        <tbody>{d.errors.codes.map((c) => <tr key={c.code}><td>{c.message} <span className="muted mono">{c.code}</span>{c.category === "lock" && <> <span className="pill failed">{t("lock conflict")}</span></>}</td>
+          <td className="num">{c.count}</td><td>{fmtTime(c.last)}</td></tr>)}</tbody>
+      </table></div>}
       {d.plans.length > 0 && <div className="grid-wrap"><table className="grid">
         <thead><tr><th>{t("Plan")}</th><th>{t("Runs")}</th><th>{t("Median")}</th><th>{t("First seen")}</th><th>{t("Last seen")}</th></tr></thead>
         <tbody>{d.plans.map((p, i) => (
@@ -105,13 +111,15 @@ function SettingsForm(props: { value: RegSettings; onSaved: () => void }) {
   );
 }
 
-function RegressionsTab(props: { serverId: string; dbId: string; visible: boolean }) {
+function RegressionsTab(props: { serverId: string; dbId: string; visible: boolean; h?: string }) {
   const app = useApp();
   const { serverId: sid, dbId: dbid } = props;
   const [only, setOnly] = useState("flagged");
   const [data, setData] = useState<{ tracking: boolean; settings: RegSettings; regressions: number; statements: RegStatement[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [sel, setSel] = useState<string | null>(null);
+  const [sel, setSel] = useState<string | null>(props.h ?? null);
+  // opened for one statement (e.g. from the error log): show it, flagged or not
+  useEffect(() => { if (props.h) { setSel(props.h); setOnly("all"); } }, [props.h]);
   const [settings, setSettings] = useState(false);
   const [tick, setTick] = useState(0);
   const load = () => regApi.list(sid, dbid, only).then((d) => { setData(d); setError(null); }).catch((e) => setError(errMsg(e)));
@@ -138,7 +146,7 @@ function RegressionsTab(props: { serverId: string; dbId: string; visible: boolea
         </div>
         {data && data.statements.length === 0 && <div className="muted">{only === "all" ? t("No statements tracked yet.") : t("Nothing got worse.")}</div>}
         {data && data.statements.length > 0 && <div className="grid-wrap" tabIndex={0} role="region" aria-label={t("Tracked statements")} style={{ maxHeight: 360 }}><table className="grid">
-          <thead><tr><th>{t("Statement")}</th><th>{t("Baseline")}</th><th>{t("Recent")}</th><th>{t("Change")}</th><th>{t("Runs")}</th><th>{t("Flags")}</th><th>{t("Last seen")}</th></tr></thead>
+          <thead><tr><th>{t("Statement")}</th><th>{t("Baseline")}</th><th>{t("Recent")}</th><th>{t("Change")}</th><th>{t("Runs")}</th><th>{t("Flags")}</th><th>{t("Errors")}</th><th>{t("Last seen")}</th></tr></thead>
           <tbody>{data.statements.map((s) => (
             <tr key={s.sql_hash} className={sel === s.sql_hash ? "sel" : ""} tabIndex={0} style={{ cursor: "pointer" }} aria-selected={sel === s.sql_hash}
               onClick={() => setSel(s.sql_hash)} onKeyDown={(e) => e.key === "Enter" && setSel(s.sql_hash)}>
@@ -147,6 +155,7 @@ function RegressionsTab(props: { serverId: string; dbId: string; visible: boolea
               <td className={"num" + (s.regression ? " err" : "")}>{s.ratio != null ? `${s.ratio}×` : "—"}</td>
               <td className="num">{s.baseline_runs} / {s.recent_runs}</td>
               <td>{s.flags.map((f) => <span key={f} className={"pill " + (s.regression ? "failed" : "cancelled")}>{f === "slower" ? t("slower") : t("plan changed")}</span>)}</td>
+              <td className="num">{s.errors ? <span title={t("{n} lock conflict(s)", { n: s.errors.lock })}>{s.errors.count}</span> : ""}</td>
               <td>{fmtTime(s.last_seen)}</td>
             </tr>
           ))}</tbody>
@@ -157,14 +166,15 @@ function RegressionsTab(props: { serverId: string; dbId: string; visible: boolea
   );
 }
 
-export function openRegressions(app: AppApi, sid: string, dbid: string) {
+/** ``h``: select that statement (its runs, plans and errors). */
+export function openRegressions(app: AppApi, sid: string, dbid: string, h?: string) {
   const db = app.servers.find((s) => s.id === sid)?.databases.find((d) => d.id === dbid)?.name ?? t("database");
-  app.openTab({ kind: "query-regressions", title: t("{db} · query regressions", { db }), serverId: sid, dbId: dbid });
+  app.openTab({ kind: "query-regressions", title: t("{db} · query regressions", { db }), serverId: sid, dbId: dbid, props: h ? { h } : undefined });
 }
 
 registerTabKind("query-regressions", {
   icon: <span style={{ fontSize: 12 }} aria-hidden="true">↯</span>,
-  render: (tab, visible) => <RegressionsTab serverId={tab.serverId!} dbId={tab.dbId!} visible={visible} />,
+  render: (tab, visible) => <RegressionsTab serverId={tab.serverId!} dbId={tab.dbId!} visible={visible} h={tab.props?.h as string | undefined} />,
 });
 
 registerMenu((app: AppApi, sel: Selection): MenuItem[] => {

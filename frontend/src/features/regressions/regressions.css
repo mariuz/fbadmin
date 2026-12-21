@@ -12,3 +12,4 @@
 .reg .reg-legend { margin-right: 12px; }
 .reg .reg-sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: middle; }
 .reg .pill + .pill { margin-left: 4px; }
+.reg-cap { caption-side: top; text-align: left; padding: 6px 0; color: var(--muted); }

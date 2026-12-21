@@ -2,7 +2,8 @@
 
 Usage: FBADMIN_DATA_DIR=<dir> python regression.py <server_id> <db_id> <path> <host> <port> <user> <password>
 Creates ORDERS and CUSTOMERS with an index that is then made inactive (directly, so fbadmin's timeline only
-has the event planted here, an hour before the statement got slower), and runs before and after.
+has the event planted here, an hour before the statement got slower), runs before and after, and
+deadlocks the continuous trace saw on it.
 """
 
 import sys
@@ -10,7 +11,7 @@ import time
 
 import firebirdsql
 from fbadmin import timeline
-from fbadmin.monitoring import history, regressions
+from fbadmin.monitoring import history, regressions, trace_errors
 
 sid, dbid, path, host, port, user, password = sys.argv[1:8]
 con = firebirdsql.connect(host=host, port=int(port), database=path, user=user, password=password)
@@ -57,4 +58,9 @@ tl.add(sid, dbid, "schema", "ddl", "ALTER INDEX IX_ORDERS_DATE INACTIVE", detail
        username="devon", ts=now - 3300)
 tl.add(sid, dbid, "data", "grid", "Rows changed in the grid", detail="CUSTOMERS: 12 row(s)", username="maria",
        ts=now - 2 * 86400)
+dead = trace_errors.parse({"type": "ERROR AT JStatement::execute",
+                           "text": "h\n335544336 : deadlock\n335544878 : concurrent transaction number is 4821"})
+for i in range(5):  # deadlocks on the statement, with its literals: the same statement for the regressions
+    trace_errors.record(sid, dbid, dead, sql=SQL.replace("?", f"'2026-12-{10 + i}'"), user="APP", attachment=300 + i,
+                        ts=now - 2400 + i * 200)
 print(regressions.sql_hash(SQL))

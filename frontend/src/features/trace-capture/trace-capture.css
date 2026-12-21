@@ -3,3 +3,5 @@
 .tcap .tcap-stats .err { margin-top: 2px; }
 .tcap .tcap-errors { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
 .tcap .tcap-sql { display: inline-block; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.tcap-stmts { list-style: none; margin: 0; padding: 0; }
+.tcap-stmts li + li { margin-top: 4px; }

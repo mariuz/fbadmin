@@ -10,12 +10,17 @@ export interface RegStatement {
   sql_hash: string; normalized: string; example: string; first_seen: number; last_seen: number; accepted_at: number | null;
   runs: number; baseline_runs: number; recent_runs: number; baseline_median: number | null; recent_median: number | null;
   ratio: number | null; max_seconds: number; baseline_plan: string | null; recent_plan: string | null;
-  flags: Array<"slower" | "plan_changed">; regression: boolean;
+  flags: Array<"slower" | "plan_changed">; regression: boolean; errors?: { count: number; lock: number } | null;
+}
+export interface StatementErrors {
+  count: number; lock: number; last: number;
+  codes: Array<{ code: number; message: string; category: "lock" | "constraint" | "error"; count: number; last: number }>;
 }
 export interface RegDetail {
   sql_hash: string; normalized: string; example: string; accepted_at: number | null; analysis: RegStatement | null;
   runs: Array<{ ts: number; seconds: number; plan_hash: string | null; source: string }>;
   plans: Array<{ plan_hash: string; plan: string; first_seen: number; last_seen: number; runs: number; median: number | null }>;
+  errors?: StatementErrors | null;
 }
 
 export const regApi = {

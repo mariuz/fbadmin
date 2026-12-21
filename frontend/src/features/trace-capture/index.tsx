@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { request } from "../../api";
 import { errMsg, useApp } from "../../context";
 import { N_, t } from "../../i18n";
+import { openRegressions } from "../regressions";
 import "./trace-capture.css";
 
 export interface CaptureState {
@@ -16,6 +17,7 @@ const url = (sid: string, dbid: string) => `/api/servers/${encodeURIComponent(si
 export interface ErrorGroup {
   code: number; message: string; category: "lock" | "constraint" | "error"; count: number; first: number; last: number;
   users: number; statements: number; example_sql: string | null; example_user: string | null; detail: string | null; new: boolean;
+  by_statement?: Array<{ sql: string; count: number; last: number; sql_hash: string; tracked: boolean; regression: boolean; flags: string[] }>;
 }
 export interface ErrorLog { hours: number; total: number; lock: number; groups: ErrorGroup[]; hourly: { ts: number; count: number; lock: number }[] }
 export const captureApi = {
@@ -73,7 +75,7 @@ export function TraceCapturePanel(props: { serverId: string; dbId: string; track
         {st.dropped > 0 && " " + t("{n} statement(s) dropped (more than {max} a minute).", { n: st.dropped, max: st.per_minute })}
         {st.error && <div className="err">{t("Last error: {error}", { error: st.error })}{st.retry_at ? " " + t("Next try at {time}.", { time: when(st.retry_at) }) : ""}</div>}
       </div>}
-      {(st.enabled || !!st.errors) && <TraceErrors serverId={props.serverId} dbId={props.dbId} />}
+      <TraceErrors serverId={props.serverId} dbId={props.dbId} tracing={st.enabled || !!st.errors} />
     </div>
   );
 }
@@ -82,7 +84,7 @@ const RANGES: [number, string][] = [[1, N_("1 h")], [24, N_("24 h")], [168, N_("
 const CAT: Record<ErrorGroup["category"], string> = { lock: N_("lock conflict"), constraint: N_("constraint"), error: N_("error") };
 
 /** The errors the continuous trace saw, grouped by error code (monitoring/trace_errors.py). */
-function TraceErrors(props: { serverId: string; dbId: string }) {
+function TraceErrors(props: { serverId: string; dbId: string; tracing: boolean }) {
   const app = useApp();
   const [hours, setHours] = useState(24);
   const [log, setLog] = useState<ErrorLog | null>(null);
@@ -92,7 +94,8 @@ function TraceErrors(props: { serverId: string; dbId: string }) {
     const h = setInterval(load, 30000);
     return () => clearInterval(h);
   }, [props.serverId, props.dbId, hours]);
-  if (!log) return null;
+  // the trace is off: shown only while it recorded errors (they are kept 30 days)
+  if (!log || (!props.tracing && hours === 24 && log.total === 0)) return null;
   return (
     <div className="tcap-errors" role="region" aria-label={t("Errors seen by the trace")}>
       <div className="tcap-row">
@@ -109,7 +112,16 @@ function TraceErrors(props: { serverId: string; dbId: string }) {
               <td><span className={"pill " + (g.category === "lock" ? "failed" : g.category === "constraint" ? "running" : "cancelled")}>{t(CAT[g.category])}</span></td>
               <td className="num">{g.count}</td><td>{when(g.last)}</td>
               <td>{g.users}{g.example_user ? ` · ${g.example_user}` : ""}</td>
-              <td>{g.example_sql ? <><span className="mono-cell tcap-sql" title={g.example_sql}>{g.example_sql}</span>{" "}
+              <td>{g.by_statement && g.by_statement.length > 0 ? <ul className="tcap-stmts">{g.by_statement.map((st) => (
+                <li key={st.sql_hash}>
+                  <span className="mono-cell tcap-sql" title={st.sql}>{st.sql}</span>
+                  {g.by_statement!.length > 1 && <span className="muted"> × {st.count}</span>}{" "}
+                  <button className="btn small" onClick={() => app.openQueryTool(props.serverId, props.dbId, st.sql)}>{t("Open")}</button>{" "}
+                  {st.tracked && <button className="btn small" onClick={() => openRegressions(app, props.serverId, props.dbId, st.sql_hash)}
+                    title={t("Its runs, plans and medians over time")}>{t("Regression history")}</button>}
+                  {st.regression && <> <span className="pill failed">{t("regressed")}</span></>}
+                </li>))}</ul>
+                : g.example_sql ? <><span className="mono-cell tcap-sql" title={g.example_sql}>{g.example_sql}</span>{" "}
                 <button className="btn small" onClick={() => app.openQueryTool(props.serverId, props.dbId, g.example_sql!)}>{t("Open")}</button></>
                 : <span className="muted" title={t("Firebird reports the statement only when it ran longer than the trace's threshold")}>{t("not recorded")}</span>}</td>
             </tr>

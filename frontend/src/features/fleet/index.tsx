@@ -26,6 +26,7 @@ export interface FleetRow {
   changes: { open: number; approved: number; failed: number };
   trace: { enabled: boolean; state: string; error: string | null; captured: number };
   alerts_24h: { total: number; critical: number; last: string | null };
+  errors_24h: { total: number; lock: number; new_kinds: number } | null;
   schedules: string[];
 }
 export interface Fleet { generated_at: number; databases: FleetRow[]; counts: Record<Status, number>; tag: string | null; tags: Record<string, number> }
@@ -43,7 +44,7 @@ N_("waiting"); N_("stopped");
 const RANK: Record<Status, number> = { critical: 3, warning: 2, ok: 1, unknown: 0 };
 const STATUS_LABEL: Record<Status, string> = { critical: N_("Critical"), warning: N_("Warning"), ok: N_("OK"), unknown: N_("Unknown") };
 const ago = (ts: number | null | undefined, now: number) => (ts ? t("{age} ago", { age: fmtAge(now - ts) }) : "–");
-type SortKey = "status" | "database" | "checkup" | "backup" | "alerts";
+type SortKey = "status" | "database" | "checkup" | "backup" | "alerts" | "errors";
 
 function Pill(props: { s: Status | "ok" }) {
   const cls = { critical: "failed", warning: "running", ok: "finished", unknown: "cancelled" }[props.s];
@@ -80,6 +81,7 @@ function FleetTab(props: { visible: boolean }) {
       status: (x) => -RANK[x.status], database: (x) => `${x.server}/${x.database}`.toLowerCase(),
       checkup: (x) => -((x.checkup?.critical ?? 0) * 1000 + (x.checkup?.warning ?? 0)),
       backup: (x) => -(x.backup?.age_hours ?? (x.backup ? 0 : 1e9)), alerts: (x) => -x.alerts_24h.total,
+      errors: (x) => -((x.errors_24h?.new_kinds ?? 0) * 1e6 + (x.errors_24h?.total ?? -1)),
     };
     return [...r].sort((a, b) => { const ka = key[sort](a), kb = key[sort](b); return ka < kb ? -1 : ka > kb ? 1 : a.database.localeCompare(b.database); });
   }, [data, filter, q, sort]);
@@ -107,7 +109,7 @@ function FleetTab(props: { visible: boolean }) {
       {error && <div className="err">{error}</div>}
       {data && rows.length === 0 && <div className="muted">{data.databases.length || tag ? t("No database matches.") : t("No databases registered.")}</div>}
       {rows.length > 0 && <div className="grid-wrap" tabIndex={0} role="region" aria-label={t("Fleet health")}><table className="grid fl-grid">
-        <thead><tr>{th("status", t("Status"))}{th("database", t("Database"))}{th("checkup", t("Check-up"))}<th>{t("Forecast")}</th>{th("backup", t("Backup"))}<th>{t("Drift")}</th><th>{t("Change requests")}</th><th>{t("History / trace")}</th>{th("alerts", t("Alerts (24 h)"))}</tr></thead>
+        <thead><tr>{th("status", t("Status"))}{th("database", t("Database"))}{th("checkup", t("Check-up"))}<th>{t("Forecast")}</th>{th("backup", t("Backup"))}<th>{t("Drift")}</th><th>{t("Change requests")}</th><th>{t("History / trace")}</th>{th("errors", t("Errors (24 h)"))}{th("alerts", t("Alerts (24 h)"))}</tr></thead>
         <tbody>{rows.map((r) => (
           <tr key={`${r.server_id}/${r.database_id}`} className={"fl-" + r.status}>
             <td><Pill s={r.status} />{r.problems.length > 0 && <ul className="fl-problems">{r.problems.map((p, i) => <li key={i}>{p}</li>)}</ul>}</td>
@@ -129,6 +131,10 @@ function FleetTab(props: { visible: boolean }) {
             <td><button className="linkish" onClick={() => openPerformance(app, r.server_id, r.database_id, "history")}>
               {r.history.tracked ? t("sampled {age}", { age: ago(r.history.last_sample, now) }) : <span className="muted">{t("not recorded")}</span>}
               {r.trace.enabled && <div className={r.trace.state === "running" ? "muted" : "err"}>{t("trace: {state}", { state: t(r.trace.state) })}</div>}</button></td>
+            <td className="num">{r.errors_24h ? <button className="linkish" onClick={() => openPerformance(app, r.server_id, r.database_id, "history")}>
+              {r.errors_24h.total}{r.errors_24h.lock ? <div className="muted">{t("{n} lock conflict(s)", { n: r.errors_24h.lock })}</div> : null}
+              {r.errors_24h.new_kinds ? <div className="err">{t("{n} new kind(s)", { n: r.errors_24h.new_kinds })}</div> : null}</button>
+              : <span className="muted" title={t("The continuous trace is off")}>–</span>}</td>
             <td className="num">{r.alerts_24h.total ? <span title={r.alerts_24h.last ?? undefined}>{r.alerts_24h.total}{r.alerts_24h.critical ? ` (${t("{n} critical", { n: r.alerts_24h.critical })})` : ""}</span> : "0"}</td>
           </tr>
         ))}</tbody>

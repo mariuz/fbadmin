@@ -105,6 +105,10 @@ The session reports each statement when it finishes, with its exact duration and
   code, so "Dynamic SQL Error / Table unknown" is grouped as *Table unknown*. Firebird reports the failing
   statement only when it ran longer than the threshold, so quick failures show *not recorded*; a
   threshold of 0 records every statement, at a higher cost. Errors are kept for 30 days.
+  The failing statements of a kind are listed (the five most frequent; the same statement with other
+  values counts once): **Regression history** opens a statement's [runs and plans](#query-regressions) when
+  they are tracked, marked *regressed* when it got slower. The log is shown while the trace runs, and after
+  it is turned off while it holds errors from the last day.
 * The `trace.errors` [alert event](ALERTS.md#events) is raised when a kind of error appears that was not
   seen in the previous 7 days, or spikes: an hour with at least 20 of it and five times its usual
   hourly count. A spike of lock conflicts is critical. Each kind alerts once a day at most.
@@ -256,6 +260,8 @@ A changed plan that isn't slower is shown (**Regressions and changed plans**), n
 and the flags; regressions come first. A statement's detail shows:
 
 * a chart of every run's duration over time, one colour per plan;
+* the errors the [continuous trace](#continuous-trace) saw for it over its baseline and recent runs, by kind
+  (the list has an **Errors** column too): a statement that got slower and started to deadlock shows both;
 * the plans with their runs and medians;
 * a side-by-side diff of the baseline plan and the recent plan;
 * **Open in Query Tool**, **Why slower?…** (see [below](#why-slower)), and **Accept as the new baseline…**, which makes the current plan and duration

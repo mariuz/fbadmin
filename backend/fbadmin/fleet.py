@@ -69,6 +69,17 @@ def _drift(hist: list[dict]) -> dict[str, Any] | None:
             "summary": run.get("summary")}
 
 
+def _errors(sid: str, dbid: str, tracing: bool, now: float) -> dict[str, Any] | None:
+    """Errors the continuous trace saw in 24 h; None when it is off and saw none (nothing to count)."""
+    from .monitoring import trace_errors
+
+    try:
+        c = trace_errors.counts(sid, dbid, now - 86400)
+    except Exception:  # noqa: BLE001
+        return None
+    return c if tracing or c["total"] else None
+
+
 def row(sid: str, srv, db, *, hist: list[dict], changes: list, alerts: list[dict], now: float) -> dict[str, Any]:
     from .monitoring import forecast, history, trace_capture
 
@@ -88,6 +99,7 @@ def row(sid: str, srv, db, *, hist: list[dict], changes: list, alerts: list[dict
                     "failed": sum(1 for c in changes if c.status == "failed")},
         "trace": {"enabled": cfg["enabled"], **{k: v for k, v in trace_capture.status(sid, db.id).items()
                                                 if k in ("state", "error", "captured")}},
+        "errors_24h": _errors(sid, db.id, cfg["enabled"], now),
         "alerts_24h": {"total": len(alerts), "critical": sum(1 for a in alerts if a["level"] == "critical"),
                        "last": alerts[0]["title"] if alerts else None},
         "schedules": sorted({h["kind"] for h in hist}),
@@ -120,6 +132,9 @@ def row(sid: str, srv, db, *, hist: list[dict], changes: list, alerts: list[dict
         problems.append(("warning", "no recent history sample"))
     if r["trace"]["enabled"] and r["trace"]["state"] != "running":
         problems.append(("warning", "the continuous trace is not running"))
+    e = r["errors_24h"]
+    if e and e["new_kinds"]:
+        problems.append(("warning", f"{e['new_kinds']} new kind(s) of error in 24 h"))
     if r["alerts_24h"]["critical"]:
         problems.append(("critical", f"{r['alerts_24h']['critical']} critical alert(s) in 24 h"))
     known = any(r[k] for k in ("checkup", "forecast", "backup", "drift")) or h["tracked"]
