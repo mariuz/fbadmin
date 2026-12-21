@@ -187,6 +187,12 @@ class Scheduler:
             snapshot_due(now)  # the fleet page's "since yesterday"
         except Exception:  # noqa: BLE001
             pass
+        try:
+            from ..monitoring.unused_followup import check_due
+
+            check_due(now)  # unused index evidence collections whose week is over
+        except Exception:  # noqa: BLE001
+            pass
         return started
 
     def _record(self, s: Schedule, job_id: str | None, started: float, status: str, error: str | None = None,

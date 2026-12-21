@@ -5165,6 +5165,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/servers/{server_id}/databases/{db_id}/monitoring/unused-indices/collect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Collection
+         * @description The evidence collection of the database, or ``null``.
+         */
+        get: operations["get_collection_api_servers__server_id__databases__db_id__monitoring_unused_indices_collect_get"];
+        put?: never;
+        /**
+         * Start Collection
+         * @description Turn the continuous trace on with a low threshold for ``days`` days; when they are over, raise the
+         *     ``unused.evidence`` alert, notify you, and (``restore``) put the previous trace settings back.
+         */
+        post: operations["start_collection_api_servers__server_id__databases__db_id__monitoring_unused_indices_collect_post"];
+        /**
+         * Cancel Collection
+         * @description Stop the collection now (the previous trace settings come back when it was to restore them).
+         */
+        delete: operations["cancel_collection_api_servers__server_id__databases__db_id__monitoring_unused_indices_collect_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/servers/{server_id}/databases/{db_id}/objects": {
         parameters: {
             query?: never;
@@ -7187,6 +7216,24 @@ export interface components {
         CodeIn: {
             /** Code */
             code: string;
+        };
+        /** CollectIn */
+        CollectIn: {
+            /**
+             * Days
+             * @default 7
+             */
+            days?: number;
+            /**
+             * Restore
+             * @default true
+             */
+            restore?: boolean;
+            /**
+             * Threshold Ms
+             * @default 0
+             */
+            threshold_ms?: number;
         };
         /** Column */
         Column: {
@@ -20610,6 +20657,106 @@ export interface operations {
             query?: {
                 days?: number;
             };
+            header?: never;
+            path: {
+                server_id: string;
+                db_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_collection_api_servers__server_id__databases__db_id__monitoring_unused_indices_collect_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: string;
+                db_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_collection_api_servers__server_id__databases__db_id__monitoring_unused_indices_collect_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: string;
+                db_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_collection_api_servers__server_id__databases__db_id__monitoring_unused_indices_collect_delete: {
+        parameters: {
+            query?: never;
             header?: never;
             path: {
                 server_id: string;

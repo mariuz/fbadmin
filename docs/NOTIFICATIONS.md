@@ -9,7 +9,9 @@ You are notified when:
 
 * **someone mentions you** with `@name` in a [comment](COMMENTS.md) on an object or a notebook, or in a
   [change request](CHANGE_REQUESTS.md): its description, a comment on it, or an approval or rejection note;
-* **your change request** is approved, rejected, applied or fails to apply, or someone comments on it.
+* **your change request** is approved, rejected, applied or fails to apply, or someone comments on it;
+* **an evidence collection you started is over**: the week of continuous trace for the
+  [unused index finder](MONITORING.md#collecting-better-evidence).
 
 You are never notified about what you did yourself. When the author of a change request is also mentioned
 in a rejection, they get one notification, not two.
@@ -28,8 +30,8 @@ notifies only the users the edit newly mentions.
 
 ## The inbox
 
-Click a notification to go to what it is about: the object (its **Comments** tab), the notebook, or the
-change request. Opening it marks it read. **Mark all read**, **Unread only** and **Delete** keep the list
+Click a notification to go to what it is about: the object (its **Comments** tab), the notebook, the
+change request, or the unused indices of the database. Opening it marks it read. **Mark all read**, **Unread only** and **Delete** keep the list
 short. fbadmin keeps up to 200 notifications per user and drops the oldest read ones first.
 
 ## By e-mail

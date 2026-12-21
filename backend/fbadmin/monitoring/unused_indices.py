@@ -144,15 +144,21 @@ def report(server_id: str, db_id: str, conn, days: float = 30, now: float | None
     order = {"unused": 0, "used": 1, "inactive": 2, "constraint": 3}
     rows.sort(key=lambda r: (order[r["status"]], -(r["table_writes"] or 0), r["table"], r["name"]))
     unused = [r for r in rows if r["status"] == "unused"]
+    from . import unused_followup
+
+    collection = unused_followup.view(server_id, db_id, now)
+    # a finished collection inside the period: the trace saw every statement above a low threshold for its days
+    collected = (collection is not None and collection["state"] == "done" and collection["started_at"] >= ev["since"]
+                 and collection["ended_at"] - collection["started_at"] >= min(days, unused_followup.DEFAULT_DAYS) * 86400 * 0.99)
     if not ev["tracked"]:
         quality = "none"
-    elif ev["trace"] and ev["evidence_days"] >= min(days, 7):
+    elif collected or (ev["trace"] and ev["evidence_days"] >= min(days, 7)):
         quality = "good"
     elif ev["plans"] >= 10 and ev["evidence_days"] >= 1:
         quality = "partial"
     else:
         quality = "little"
     return {"days": days, "generated_at": now, "evidence": {k: v for k, v in ev.items() if k != "used"},
-            "quality": quality, "writes_known": writes is not None, "gstat_at": next(iter(sizes.values()))["at"]
+            "quality": quality, "collection": collection, "writes_known": writes is not None, "gstat_at": next(iter(sizes.values()))["at"]
             if sizes else None, "counts": {s: sum(1 for r in rows if r["status"] == s) for s in order},
             "indices": rows, "script": "\n".join(r["drop_sql"] for r in unused)}

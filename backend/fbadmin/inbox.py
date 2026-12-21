@@ -51,7 +51,7 @@ MENTION = re.compile(r"(?<![\w.@/+-])@([A-Za-z0-9_](?:[A-Za-z0-9._@+-]{0,62}[A-Z
 class Notification(BaseModel):
     id: str = Field(default_factory=lambda: secrets.token_hex(6))
     user_id: int
-    kind: Literal["mention", "change"] = "mention"
+    kind: Literal["mention", "change", "reminder"] = "mention"
     title: str = Field(max_length=300)
     text: str = Field(default="", max_length=1000)
     by: str | None = None

@@ -60,6 +60,8 @@ EVENTS: list[dict[str, Any]] = [
      "label": "A capacity forecast finds a limit near: the space budget, a sequence's column, table formats"},
     {"id": "schema.drift", "kind": "event", "threshold": None,
      "label": "A scheduled drift check found schema differences from the baseline (and when they are gone)"},
+    {"id": "unused.evidence", "kind": "event", "threshold": None,
+     "label": "A week of evidence for the unused index finder is collected (the continuous trace with a low threshold)"},
     {"id": "oat_gap", "kind": "condition", "threshold": 10000, "unit": "transactions",
      "label": "Next transaction - OAT gap above the threshold (garbage collection is held back)"},
     {"id": "long_transaction", "kind": "condition", "threshold": 3600, "unit": "seconds",

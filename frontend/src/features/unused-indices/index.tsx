@@ -1,4 +1,5 @@
-/** Roadmap 2.5: unused index finder - indices that appear in no recorded plan for N days, as candidates to drop. */
+/** Roadmap 2.5: unused index finder - indices that appear in no recorded plan for N days, as candidates to drop.
+ * Roadmap 2.6: with partial evidence, collect a week of continuous trace with a low threshold, reminded at the end. */
 import { useEffect, useState } from "react";
 import { request } from "../../api";
 import { errMsg, useApp, type AppApi } from "../../context";
@@ -10,6 +11,7 @@ import { IconRefresh } from "../../components/Icons";
 import { Section } from "../maintenance/common";
 import { openPerformance } from "../monitoring";
 import { openChanges } from "../changes";
+import { fmtAge } from "../monitoring/api";
 import "../maintenance/maintenance.css";
 import "./unused-indices.css";
 
@@ -19,13 +21,69 @@ interface Row {
   status: Status; constraint: string | null; last_used: number | null; table_writes: number | null;
   nodes: number | null; depth: number | null; drop_sql: string | null;
 }
+export interface Collection {
+  started_at: number; until: number; threshold_ms: number; restore: boolean; username: string | null;
+  state: "collecting" | "done" | "cancelled"; ended_at: number | null; remaining_seconds: number;
+  previous: { enabled: boolean; threshold_ms: number; psql: boolean };
+}
 interface Report {
   days: number; quality: "none" | "little" | "partial" | "good"; writes_known: boolean; gstat_at: number | null;
+  collection: Collection | null;
   evidence: { plans: number; runs: number; sources: Record<string, number>; evidence_days: number; trace: boolean; tracked: boolean };
   counts: Record<Status, number>; indices: Row[]; script: string;
 }
-const get = (sid: string, dbid: string, days: number) =>
-  request<Report>("GET", `/api/servers/${encodeURIComponent(sid)}/databases/${encodeURIComponent(dbid)}/monitoring/unused-indices?days=${days}`);
+const base = (sid: string, dbid: string) => `/api/servers/${encodeURIComponent(sid)}/databases/${encodeURIComponent(dbid)}/monitoring/unused-indices`;
+const get = (sid: string, dbid: string, days: number) => request<Report>("GET", `${base(sid, dbid)}?days=${days}`);
+export const collectApi = {
+  start: (sid: string, dbid: string, b: { days: number; threshold_ms: number; restore: boolean }) =>
+    request<{ collection: Collection }>("POST", `${base(sid, dbid)}/collect`, b),
+  stop: (sid: string, dbid: string) => request<{ collection: Collection | null }>("DELETE", `${base(sid, dbid)}/collect`),
+};
+const THRESHOLDS = [0, 5, 20, 50];
+const DAYS = [3, 7, 14];
+
+/** The follow-up of partial evidence: a week (or so) of continuous trace with a low threshold, or its state. */
+function Collect(props: { sid: string; dbid: string; r: Report; reload: () => void }) {
+  const { sid, dbid, r } = props;
+  const [days, setDays] = useState(7);
+  const [ms, setMs] = useState(0);
+  const [restore, setRestore] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = (p: Promise<unknown>) => { setBusy(true); p.then(() => { setError(null); props.reload(); }).catch((e) => setError(errMsg(e))).finally(() => setBusy(false)); };
+  const c = r.collection;
+  if (c?.state === "collecting") {
+    return <div className="ui-collect" role="status">
+      <strong>{t("Collecting evidence")}</strong>{" "}
+      {t("The continuous trace records every statement above {ms} ms until {date} ({left} left); then you are reminded.", {
+        ms: c.threshold_ms, date: new Date(c.until * 1000).toLocaleString(), left: fmtAge(c.remaining_seconds) })}{" "}
+      {c.restore ? (c.previous.enabled ? t("Afterwards the threshold goes back to {ms} ms.", { ms: c.previous.threshold_ms }) : t("Afterwards the trace is turned off again."))
+        : t("Afterwards the trace keeps this threshold.")}{" "}
+      <button className="btn small" disabled={busy} onClick={() => run(collectApi.stop(sid, dbid))}>{t("Stop collecting")}</button>
+      {error && <div className="err">{error}</div>}
+    </div>;
+  }
+  if (r.quality === "good" || r.quality === "none") return null;
+  return <div className="ui-collect">
+    <strong>{t("Collect better evidence")}</strong>{" "}
+    <span>{t("Turn the continuous trace on with a low threshold, so fast statements are seen too, and get a reminder when the period is over (the unused.evidence alert event and, in server mode, your notifications).")}</span>
+    <div className="mt-row ui-bar">
+      <label>{t("Threshold")} <select className="text" aria-label={t("Threshold")} value={ms} onChange={(e) => setMs(Number(e.target.value))}>
+        {THRESHOLDS.map((x) => <option key={x} value={x}>{x === 0 ? t("every statement") : t("{n} ms", { n: x })}</option>)}
+      </select></label>
+      <label>{t("For")} <select className="text" aria-label={t("Collect for")} value={days} onChange={(e) => setDays(Number(e.target.value))}>
+        {DAYS.map((x) => <option key={x} value={x}>{t("{n} days", { n: x })}</option>)}
+      </select></label>
+      <label className="check"><input type="checkbox" checked={restore} onChange={(e) => setRestore(e.target.checked)} /> {t("then restore the current trace settings")}</label>
+      <button className="btn small primary" disabled={busy} onClick={() => run(collectApi.start(sid, dbid, { days, threshold_ms: ms, restore }))}>{t("Start collecting")}</button>
+    </div>
+    <p className="muted ui-note">{t("At most {n} statements a minute are recorded; a low threshold adds some work to a busy server.", { n: 6000 })}</p>
+    {c?.ended_at && <p className="muted ui-note">{c.state === "done"
+      ? t("The last collection ended {age} ago.", { age: fmtAge(Date.now() / 1000 - c.ended_at) })
+      : t("The last collection was stopped {age} ago.", { age: fmtAge(Date.now() / 1000 - c.ended_at) })}</p>}
+    {error && <div className="err" role="alert">{error}</div>}
+  </div>;
+}
 
 const STATUS: Record<Status, [string, string]> = {
   unused: [N_("unused"), "failed"], used: [N_("used"), "finished"], inactive: [N_("inactive"), "cancelled"],
@@ -66,6 +124,7 @@ function UnusedTab(props: { serverId: string; dbId: string; visible: boolean }) 
             <span>{t(QUALITY[r.quality])} {t("{plans} plan(s) from {runs} run(s) over {days} day(s).", { plans: r.evidence.plans, runs: r.evidence.runs, days: r.evidence.evidence_days })}{" "}
               {!r.evidence.trace && <button className="btn small" onClick={() => openPerformance(app, sid, dbid, "history")}>{t("Open the History tab")}</button>}</span>
           </div></div>
+          <Collect sid={sid} dbid={dbid} r={r} reload={load} />
           <div className="mt-row ui-bar">
             <span>{t("{n} unused, {u} used, {c} enforcing a constraint, {i} inactive", { n: r.counts.unused, u: r.counts.used, c: r.counts.constraint, i: r.counts.inactive })}</span>
             <label className="check"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> {t("Show every index")}</label>

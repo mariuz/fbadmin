@@ -311,7 +311,7 @@ Also fixed in this milestone:
 - ✅ **Explain a regression:** for a statement that got slower, the plan diff, the changes to its tables (DDL from the timeline, selectivity) and an optional AI suggestion; *Why slower?…* names the likely causes (a dropped or inactive index, outdated selectivity, a new full scan, a change to its tables) with the SQL that fixes each ([docs/MONITORING.md](docs/MONITORING.md#why-slower))
 - ✅ **Errors next to regressions:** an error group links to its statement's regression history; the fleet page counts errors (and warns about a new kind); a tracked statement shows its errors ([docs/MONITORING.md](docs/MONITORING.md#continuous-trace), [docs/FLEET.md](docs/FLEET.md))
 - ✅ **Fleet follow-ups:** a "since yesterday" column (hourly snapshots: worse or better, new and resolved problems) and saved filters per user
-- ⬜ **Unused index follow-up:** with partial evidence, offer to turn on the continuous trace with a low threshold for a week, and remind when the week is over
+- ✅ **Unused index follow-up:** with partial evidence, offer to turn on the continuous trace with a low threshold for a week, put the previous settings back and remind (alert event, inbox) when the week is over ([docs/MONITORING.md](docs/MONITORING.md#collecting-better-evidence))
 - ⬜ **Translation review:** native speakers review the terms added in 2.4 and 2.5 (through Weblate)
 
 ## Milestone 2.7 — Server edition and follow-ups ⬜

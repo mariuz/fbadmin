@@ -60,6 +60,7 @@ from . import saved_passwords
 from . import inbox
 from . import incident
 from . import regression_explain
+from . import unused_followup
 
 ROUTERS: list[APIRouter] = [
     servers.router,
@@ -122,4 +123,5 @@ ROUTERS: list[APIRouter] = [
     inbox.router,
     incident.router,
     regression_explain.router,
+    unused_followup.router,
 ]

@@ -5,7 +5,9 @@ import { FB, expand, treeRow, shot } from "./fixtures";
 /**
  * Roadmap 2.5: unused index finder. With the history recorded and no plan using it, an index is a candidate
  * to drop; constraint indices are kept; the DROP statements can be proposed as a change request.
- * (backend/tests/test_unused_indices.py covers the plan formats and the statuses.)
+ * Roadmap 2.6: with that little evidence, collect a week of continuous trace with a low threshold, and stop it.
+ * (backend/tests/test_unused_indices.py covers the plan formats and the statuses, test_unused_followup.py the
+ * end of a collection: restoring the trace settings, the alert and the reminder.)
  */
 test.describe.configure({ mode: "serial" });
 
@@ -34,6 +36,7 @@ test.beforeAll(async ({ browser, request }) => {
 
 test.afterAll(async ({ request }) => {
   await page?.context().close();
+  await request.put(base() + "/monitoring/trace-capture", { data: { enabled: false } });
   await request.put(base() + "/monitoring/history/tracking", { data: { enabled: false } });
   await request.delete(base() + "/monitoring/history");
   await request.post(`${base()}/drop`);
@@ -68,4 +71,24 @@ test("candidates to drop, proposed as a change request", async () => {
   await shot(page, "unused-indices"); // docs/screenshots/unused-indices.png
   await pane.getByRole("button", { name: "Propose as a change request…" }).click();
   await expect(page.locator(".tab-pane:not(.hidden) .cr-editor .cm-content")).toHaveText("DROP INDEX IX_ORD_NOTE;");
+});
+
+test("collect better evidence for a week, then stop", async () => {
+  await page.getByRole("tab", { name: /unused indices/ }).click();
+  const pane = page.locator(".tab-pane:not(.hidden)");
+  await expect(pane).toContainText("Collect better evidence");
+  await pane.getByLabel("Threshold", { exact: true }).selectOption("5");
+  await pane.getByLabel("Collect for", { exact: true }).selectOption("7");
+  await expect(pane.getByLabel("then restore the current trace settings")).toBeChecked();
+  await pane.getByRole("button", { name: "Start collecting" }).click();
+  const status = pane.getByRole("status").filter({ hasText: "Collecting evidence" });
+  await expect(status).toContainText("every statement above 5 ms until");
+  await expect(status).toContainText(/\(6 d 23 h left\)|\(7 d 0 h left\)/);
+  await expect(status).toContainText("Afterwards the trace is turned off again.");
+  const trace = await (await page.request.get(base() + "/monitoring/trace-capture")).json();
+  expect([trace.enabled, trace.threshold_ms]).toEqual([true, 5]);
+  await pane.getByRole("button", { name: "Stop collecting" }).click();
+  await expect(pane).toContainText("Collect better evidence");
+  await expect(pane).toContainText(/The last collection was stopped \d+ s ago/);
+  expect((await (await page.request.get(base() + "/monitoring/trace-capture")).json()).enabled).toBe(false);
 });

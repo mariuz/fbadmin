@@ -2,12 +2,12 @@
 import { request } from "../../api";
 
 export interface InboxLink {
-  type: "object" | "notebook" | "change"; server_id?: string; database_id?: string; database?: string;
+  type: "object" | "notebook" | "change" | "unused-indices"; server_id?: string; database_id?: string; database?: string;
   otype?: string; name?: string | null; schema?: string | null; comment_id?: string; notebook_id?: string;
   change_id?: string; number?: number;
 }
 export interface Notification {
-  id: string; kind: "mention" | "change"; title: string; text: string; by: string | null; link: InboxLink;
+  id: string; kind: "mention" | "change" | "reminder"; title: string; text: string; by: string | null; link: InboxLink;
   created_at: number; read: boolean;
 }
 export interface Inbox { enabled: boolean; items: Notification[]; unread: number }

@@ -454,7 +454,27 @@ still maintains them, and they take space and backup time.
 * **Open the DROP statements in the Query Tool**, or **Propose as a change request…**: a dry run then
   shows exactly what is dropped, and an administrator approves it.
 
-`GET /api/servers/{sid}/databases/{dbid}/monitoring/unused-indices?days=30` returns the report.
+### Collecting better evidence
+
+With *little* or *partial* evidence, the page offers to **collect better evidence**: it turns the
+[continuous trace](#continuous-trace) on with a low threshold (every statement, or above 5, 20 or 50 ms) for
+3, 7 or 14 days, so that statements too fast to be sampled are seen too. The history must be recorded, and
+you need the *admin* level on the database, as for turning the trace on by hand. At most 6000 statements a
+minute are recorded; a low threshold adds some work to a busy server.
+
+While it runs, the page shows the threshold, the end and how long is left, and **Stop collecting** ends it
+early. When the period is over:
+
+* with *then restore the current trace settings* (the default), the trace goes back to what it was: off, or
+  its previous threshold. If someone changed the trace settings in the meantime, they are left alone;
+* the [alert](ALERTS.md#events) event `unused.evidence` is raised, and in server mode the user who started
+  it gets a [notification](NOTIFICATIONS.md) that opens the unused indices of the database;
+* the report calls the evidence *good* for a period that contains the whole collection.
+
+`GET /api/servers/{sid}/databases/{dbid}/monitoring/unused-indices?days=30` returns the report (with the
+newest `collection`). `GET .../monitoring/unused-indices/collect` returns the collection,
+`POST .../collect` `{days, threshold_ms, restore}` starts one (replacing a running one, which keeps the
+original settings to restore) and `DELETE .../collect` stops it.
 
 ## Index advisor
 

@@ -9,6 +9,7 @@ import { registerTabKind, registerTopbar } from "../../registry";
 import { fmtAge } from "../monitoring/api";
 import { openChanges } from "../changes";
 import { openNotebook } from "../notebooks/Notebook";
+import { openUnusedIndices } from "../unused-indices";
 import { useAuth, isAdmin } from "../security/state";
 import { request } from "../../api";
 import { inboxApi, onUnread, setUnread, type Notification, type InboxPrefs, type InboxSettings } from "./api";
@@ -54,6 +55,7 @@ function TopbarBell(props: { app: AppApi }) {
 function go(app: AppApi, n: Notification) {
   const l = n.link;
   if (l.type === "change" && l.server_id && l.database_id) openChanges(app, l.server_id, l.database_id, l.change_id);
+  else if (l.type === "unused-indices" && l.server_id && l.database_id) openUnusedIndices(app, l.server_id, l.database_id);
   else if (l.type === "notebook" && l.notebook_id) openNotebook(app, l.notebook_id, l.name ?? t("Notebook"));
   else if (l.type === "object" && l.server_id && l.database_id && l.otype && l.name)
     app.select({ kind: "object", serverId: l.server_id, dbId: l.database_id, otype: l.otype, name: l.name, schema: l.schema ?? undefined });
