@@ -42,6 +42,12 @@ def _reaper(stop: threading.Event) -> None:
         except Exception:
             pass
         try:
+            from . import connstate
+
+            connstate.reap_tabs()  # browser tabs that never said goodbye (a crashed browser)
+        except Exception:
+            pass
+        try:
             from .sshtunnel import tunnels
 
             tunnels.reap_idle(600)  # SSH tunnels without Firebird connections for 10 minutes

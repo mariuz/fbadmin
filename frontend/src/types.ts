@@ -24,6 +24,8 @@ export interface Server {
   wire_compress?: boolean;
   auth_plugin?: string | null;
   read_only?: boolean;
+  /** Desktop mode: connected when the UI starts (needs a saved password). */
+  connect_on_start?: boolean;
   shared?: boolean;
   /** Local database files opened with the embedded engine (features/embedded). */
   embedded?: boolean;

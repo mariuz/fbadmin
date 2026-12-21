@@ -17,9 +17,31 @@ class TabIn(BaseModel):
 
 @router.post("/hello")
 def hello(body: TabIn):
-    """A tab opened or reloaded."""
-    connstate.hello(body.tab)
-    return {"disconnect_on_close": connstate.grace()}
+    """A tab opened or reloaded. When the UI starts afresh, desktop mode connects the servers marked
+    *connect on start* (``connected`` lists them)."""
+    connected = _connect_on_start() if connstate.hello(body.tab) else []
+    return {"disconnect_on_close": connstate.grace(), "tab_timeout": connstate.tab_timeout(), "connected": connected}
+
+
+@router.post("/alive")
+def alive(body: TabIn):
+    """The tab is still open (every minute). Does not keep a login session alive (security/middleware.py)."""
+    connstate.hello(body.tab, start=False)
+    return {"ok": True}
+
+
+def _connect_on_start() -> list[str]:
+    """Desktop mode: the servers marked *connect on start* whose password is known (saved, or none needed)."""
+    st = get_state()
+    sec = getattr(st, "security", None)
+    if sec is not None and sec.server_mode:
+        return []
+    out = []
+    for srv in st.store.list():
+        if srv.connect_on_start and (srv.embedded or srv.password):
+            connstate.connect(srv.id)
+            out.append(srv.id)
+    return out
 
 
 @router.post("/bye")

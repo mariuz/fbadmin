@@ -37,6 +37,7 @@ class ServerIn(BaseModel):
     wire_compress: bool = False
     auth_plugin: str | None = None
     read_only: bool = False
+    connect_on_start: bool = False
     shared: bool = False
     group: str = "Servers"
     ssh: SshConfig | None = None
@@ -56,6 +57,7 @@ class ServerUpdate(BaseModel):
     wire_compress: bool | None = None
     auth_plugin: str | None = None
     read_only: bool | None = None
+    connect_on_start: bool | None = None
     shared: bool | None = None
     group: str | None = None
     ssh: SshConfig | None = None

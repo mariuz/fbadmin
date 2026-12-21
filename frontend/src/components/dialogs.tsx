@@ -3,7 +3,7 @@ import { api } from "../api";
 import { errMsg, keys, useApp } from "../context";
 import type { DatabaseEntry, Server } from "../types";
 import { Modal } from "./Modal";
-import { canShareServers } from "../features/security/state";
+import { canShareServers, serverMode } from "../features/security/state";
 import { SshFields, initialSsh, sshBody } from "../features/ssh";
 import { t } from "../i18n";
 
@@ -44,6 +44,7 @@ export function ServerDialog(props: { server?: Server }) {
     wire_compress: s?.wire_compress ?? false,
     auth_plugin: s?.auth_plugin ?? "",
     read_only: s?.read_only ?? false,
+    connect_on_start: s?.connect_on_start ?? false,
     shared: s?.shared ?? false,
     database: "",
   });
@@ -116,6 +117,11 @@ export function ServerDialog(props: { server?: Server }) {
         <span />
         <label className="check" title={t("Production safety: only queries are allowed; data edits, DDL and other changes are refused")}>
           <input type="checkbox" checked={f.read_only} onChange={(e) => set("read_only", e.target.checked)} /> {t("Read-only (block everything but SELECT)")}</label>
+        {!serverMode() && !f.shared && <>
+          <span />
+          <label className="check" title={t("Connected when fbadmin starts, without asking; needs the password to be saved")}>
+            <input type="checkbox" checked={f.connect_on_start} onChange={(e) => set("connect_on_start", e.target.checked)} /> {t("Connect when fbadmin starts")}</label>
+        </>}
         {(canShareServers() || s?.shared) && <>
           <span />
           <label className="check" title={t("Visible to every fbadmin user; each user enters their own Firebird password")}>

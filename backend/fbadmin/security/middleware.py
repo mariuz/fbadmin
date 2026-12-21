@@ -170,7 +170,9 @@ class SecurityMiddleware:
                                                   {"Retry-After": str(int(wait))}), extra_headers)
                     return
                 tokens.append(current_principal.set(principal))
-            session = None if principal else sec.sessions.get(req.cookies.get(SESSION_COOKIE))
+            # the tabs' heartbeat says the page is open, not that someone uses it: no sliding of the idle timeout
+            session = None if principal else sec.sessions.get(req.cookies.get(SESSION_COOKIE),
+                                                                touch=req.path != "/api/client/alive")
             new_session = False
             if principal is None and "proxy" in sec.settings.auth_sources and sec.settings.proxy.is_trusted(req.ip):
                 hdr_user = req.headers.get(sec.settings.proxy.header.lower(), "").strip()

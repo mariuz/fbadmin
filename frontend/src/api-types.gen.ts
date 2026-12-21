@@ -1197,6 +1197,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/client/alive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Alive
+         * @description The tab is still open (every minute). Does not keep a login session alive (security/middleware.py).
+         */
+        post: operations["alive_api_client_alive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/client/bye": {
         parameters: {
             query?: never;
@@ -1228,7 +1248,8 @@ export interface paths {
         put?: never;
         /**
          * Hello
-         * @description A tab opened or reloaded.
+         * @description A tab opened or reloaded. When the UI starts afresh, desktop mode connects the servers marked
+         *     *connect on start* (``connected`` lists them).
          */
         post: operations["hello_api_client_hello_post"];
         delete?: never;
@@ -8662,6 +8683,11 @@ export interface components {
              */
             charset?: string;
             /**
+             * Connect On Start
+             * @default false
+             */
+            connect_on_start?: boolean;
+            /**
              * Group
              * @default Servers
              */
@@ -8721,6 +8747,8 @@ export interface components {
             auth_plugin?: string | null;
             /** Charset */
             charset?: string | null;
+            /** Connect On Start */
+            connect_on_start?: boolean | null;
             /** Group */
             group?: string | null;
             /** Host */
@@ -12396,6 +12424,39 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    alive_api_client_alive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TabIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

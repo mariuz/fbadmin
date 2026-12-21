@@ -182,6 +182,17 @@ disconnected after `FBADMIN_DISCONNECT_ON_CLOSE` seconds (default 15; a reload o
 time). Closing the page while a Query Tool has an open transaction asks first. In server mode the state is
 kept per fbadmin user.
 
+**A browser that never said goodbye.** A crashed browser, a killed process or a laptop put to sleep cannot
+tell fbadmin that its tab closed. Every open tab says it is alive once a minute; a tab not heard from for
+`FBADMIN_TAB_TIMEOUT` seconds (default 600; `0` turns it off) is forgotten, and when it was the last one,
+everything is disconnected as if it had been closed. The heartbeat does not count as activity: it does not
+keep a server-mode login alive past its idle timeout.
+
+**Connect when fbadmin starts** (desktop mode, in the server's dialog) connects the server when the UI starts:
+when fbadmin starts, and when a tab opens after everything was disconnected because the last tab closed. It
+needs the password to be saved; without one, the server asks for it as usual. A reload or a second tab
+doesn't connect it again after you disconnected it. Server mode ignores the setting.
+
 This protects the next person at the same browser. It is not an access control against someone who can
 send requests to fbadmin themselves: background work (schedules, alerts, monitoring history) and the command
 line / API tokens are not affected. In desktop mode, anyone who can reach the page is the local user; use a

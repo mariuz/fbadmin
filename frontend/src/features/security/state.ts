@@ -63,6 +63,7 @@ export function useAuth(): AuthStatus | null {
 
 export const isAdmin = (s: AuthStatus | null = current) => !!s && (!s.server_mode || s.user?.role === "admin");
 /** Shared servers exist only in server mode and are managed by admins. */
+export const serverMode = (s: AuthStatus | null = current) => !!s?.server_mode;
 export const canShareServers = (s: AuthStatus | null = current) => !!s?.server_mode && s.user?.role === "admin";
 
 /** Extra entries of the user menu (two-factor sign-in, API tokens, permissions: features/access). */

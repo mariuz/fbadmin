@@ -12,6 +12,11 @@ answers that with a Connect dialog.
 - Disconnecting a server also forgets its password typed for this session (a saved password stays saved).
 - Closing the last fbadmin browser tab disconnects everything after ``FBADMIN_DISCONNECT_ON_CLOSE`` seconds
   (default 15; ``0`` turns it off). A reload says hello again in time, so it does not disconnect.
+- A tab that never said goodbye (a crashed browser, a killed process, a laptop put to sleep) is forgotten when it
+  has not said it is alive (``POST /api/client/alive``, every minute) for ``FBADMIN_TAB_TIMEOUT`` seconds
+  (default 600; ``0`` turns it off); when it was the last tab, everything is disconnected as if it was closed.
+- Desktop mode: servers marked *connect on start* are connected when the UI starts (fbadmin started, or a tab
+  opens after everything was disconnected because the last tab closed). Server mode ignores the mark.
 
 Only requests from the browser UI are checked (they carry ``X-Fbadmin-Client: ui``): background work
 (scheduler, alerts, monitoring history, continuous trace) and the command line / API tokens are not affected.
@@ -37,6 +42,7 @@ _db_off: dict[str, set[tuple[str, str]]] = {}      # owner -> disconnected (serv
 _server_off: dict[str, set[str]] = {}              # owner -> servers disconnected explicitly
 _tabs: dict[str, dict[str, float]] = {}            # owner -> open browser tab id -> last hello
 _timers: dict[str, threading.Timer] = {}
+_fresh: set[str] = {""}                            # owners whose UI starts afresh (connect on start)
 
 
 class Disconnected(Exception):
@@ -61,6 +67,13 @@ def grace() -> float:
         return float(os.environ.get("FBADMIN_DISCONNECT_ON_CLOSE", "15"))
     except ValueError:
         return 15.0
+
+
+def tab_timeout() -> float:
+    try:
+        return float(os.environ.get("FBADMIN_TAB_TIMEOUT", "600"))
+    except ValueError:
+        return 600.0
 
 
 # --- state ------------------------------------------------------------------------------
@@ -148,13 +161,41 @@ def on_all_closed(fn: Callable[[str], None]) -> None:
     _on_all_closed = fn
 
 
-def hello(tab: str) -> None:
+def hello(tab: str, start: bool = True) -> bool:
+    """A tab opened or reloaded (``start``), or said it is alive. Returns True when a tab opened and the UI of
+    this owner starts afresh (fbadmin started, or everything was disconnected because the last tab went away):
+    time to connect on start."""
     who = owner()
     with _lock:
         _tabs.setdefault(who, {})[tab] = time.time()
         t = _timers.pop(who, None)
+        fresh = start and who in _fresh
+        if fresh:
+            _fresh.discard(who)
     if t is not None:
         t.cancel()
+    return fresh
+
+
+def reap_tabs(now: float | None = None) -> list[str]:
+    """Forget the tabs not heard from for ``FBADMIN_TAB_TIMEOUT`` seconds; the owners left without tabs are
+    disconnected now (the grace for a reload is long past). Returns those owners."""
+    limit = tab_timeout()
+    if limit <= 0:
+        return []
+    now = now or time.time()
+    gone: list[str] = []
+    with _lock:
+        for who, tabs in list(_tabs.items()):
+            stale = [k for k, ts in tabs.items() if now - ts > limit]
+            for k in stale:
+                tabs.pop(k, None)
+            if stale and not tabs and who not in _timers:
+                _timers[who] = None  # type: ignore[assignment] - marks "closing" for _closed
+                gone.append(who)
+    for who in gone:
+        _closed(who)
+    return gone
 
 
 def bye(tab: str) -> None:
@@ -176,9 +217,10 @@ def bye(tab: str) -> None:
 
 def _closed(who: str) -> None:
     with _lock:
-        if _tabs.get(who) or _timers.get(who) is None:
+        if _tabs.get(who) or who not in _timers:
             return  # a tab came back (a reload)
         _timers.pop(who, None)
+        _fresh.add(who)
     if _on_all_closed is not None:
         try:
             _on_all_closed(who)
@@ -194,5 +236,8 @@ def reset() -> None:
         _server_off.clear()
         _tabs.clear()
         for t in _timers.values():
-            t.cancel()
+            if t is not None:
+                t.cancel()
         _timers.clear()
+        _fresh.clear()
+        _fresh.add("")

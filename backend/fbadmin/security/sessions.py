@@ -63,7 +63,8 @@ class SessionStore:
             self._sessions[sid] = s
         return s
 
-    def get(self, sid: str | None) -> Session | None:
+    def get(self, sid: str | None, touch: bool = True) -> Session | None:
+        """The live session; ``touch`` counts this request as activity (not for the tabs' heartbeat)."""
         if not sid:
             return None
         now = time.time()
@@ -74,7 +75,8 @@ class SessionStore:
             if now - s.created > self.lifetime or now - s.last_seen > self.idle:
                 self._sessions.pop(sid, None)
                 return None
-            s.last_seen = now
+            if touch:
+                s.last_seen = now
             return s
 
     def remove(self, sid: str) -> Session | None:

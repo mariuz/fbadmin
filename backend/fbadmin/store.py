@@ -53,6 +53,7 @@ class ServerEntry(BaseModel):
     wire_compress: bool = False
     auth_plugin: str | None = None  # Srp256 | Srp | Legacy_Auth (None = driver default)
     read_only: bool = False  # block everything but SELECT on this server
+    connect_on_start: bool = False  # desktop mode: connected when the UI starts (needs a saved password)
     shared: bool = False  # server mode: visible to every fbadmin user, managed by admins
     group: str = "Servers"
     # local database files opened by the embedded engine in this process (see embedded.py)

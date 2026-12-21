@@ -197,8 +197,8 @@ export default function App() {
       asking.set(key, p);
       return p;
     });
-    startTabTracking();
-    reloadServers()
+    startTabTracking()  // first: the hello may connect the servers marked "connect on start"
+      .then(() => reloadServers())
       .then((s) => {
         // phones land on the multi-server overview (features/overview)
         if (s.length && currentLayout() === "phone" && getTabKind("overview")) openTab({ kind: "overview", title: t("Overview") });

@@ -56,10 +56,13 @@ test("registers a server with its first database", async () => {
   await field(dlg, "User").fill(FB.user);
   await field(dlg, "Password").fill(FB.password);
   await field(dlg, "First database").fill(dbPath);
+  await dlg.getByLabel("Connect when fbadmin starts").check();  // roadmap 2.7: desktop mode, saved password
   await dlg.locator("button", { hasText: "Register" }).click();
   await expect(dlg).toBeHidden();
   await expect(page.locator(".toast")).toContainText("Server registered");
   await expect(treeRow(page, SERVER)).toBeVisible();
+  const servers: { name: string; connect_on_start: boolean }[] = await (await page.request.get("/api/servers")).json();
+  expect(servers.find((x) => x.name === SERVER)?.connect_on_start).toBe(true);
 });
 
 test("browses the object tree: server, database, folders, table columns", async () => {

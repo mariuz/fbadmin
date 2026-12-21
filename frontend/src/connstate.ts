@@ -6,6 +6,9 @@
  * - Each browser tab says hello to the backend on load and bye when it is closed (`pagehide`, keepalive);
  *   when the last tab is gone the backend disconnects everything (`FBADMIN_DISCONNECT_ON_CLOSE`). A reload
  *   keeps its tab id (sessionStorage) and says hello again in time.
+ * - Every minute the tab says it is alive; a tab that never said bye (a crashed browser) is forgotten after
+ *   `FBADMIN_TAB_TIMEOUT` seconds. The hello of a UI that starts afresh connects the servers marked
+ *   *connect on start* (desktop mode), so the app loads the server list after it.
  * - Leaving the page while a Query Tool has an open transaction asks first (`setOpenTransaction`).
  */
 
@@ -67,12 +70,14 @@ function post(path: string, keepalive = false) {
   }).catch(() => undefined);
 }
 
-let started = false;
-/** Say hello now and bye when the page goes away; called once by the app. */
-export function startTabTracking() {
-  if (started) return;
-  started = true;
-  void post("/api/client/hello");
+const ALIVE_MS = 60000;
+let started: Promise<void> | null = null;
+/** Say hello now (resolves once it is answered), that the tab is alive every minute, and bye when the page goes
+ * away; called once by the app. */
+export function startTabTracking(): Promise<void> {
+  if (started) return started;
+  started = post("/api/client/hello").then(() => undefined);
+  setInterval(() => void post("/api/client/alive"), ALIVE_MS);
   window.addEventListener("pagehide", () => void post("/api/client/bye", true));
   // back from the back/forward cache: the bye was already sent
   window.addEventListener("pageshow", (e) => { if (e.persisted) void post("/api/client/hello"); });
@@ -82,4 +87,5 @@ export function startTabTracking() {
       e.returnValue = "";
     }
   });
+  return started;
 }
