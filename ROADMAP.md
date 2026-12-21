@@ -290,7 +290,7 @@ Also fixed in this milestone:
 - ✅ **Forecast in the check-up:** a capacity limit that is near (space budget, transaction counter, a sequence's column, table formats) is a check-up finding, one evidence line per limit, so a scheduled check-up alerts when a new limit comes near ([docs/MONITORING.md](docs/MONITORING.md#performance-check-up))
 - ✅ **Continuous trace of PSQL:** optionally, procedures, functions and triggers that finish above the threshold are recorded as runs in query regressions, so a routine that got slower is flagged and alerts like a statement ([docs/MONITORING.md](docs/MONITORING.md#continuous-trace))
 
-## Milestone 2.6 — Safety, release and follow-ups ⬜
+## Milestone 2.6 — Safety, release and follow-ups ✅
 
 - ✅ **Reported issues:** fixed the issues reported on GitHub ([mariuz/fbadmin issues](https://github.com/mariuz/fbadmin/issues)): Disconnect really disconnects: tabs closed, node collapsed, no silent reconnect until Connect, everything disconnected when the last tab closes and at start (#9); restore uploads over 32 MB are streamed, limited by `FBADMIN_MAX_UPLOAD_BYTES` and free space (#10); autocompletion quotes only when needed, resolves aliases and `$` names (#2, #7, #8); Fetch all and complete exports in the Query Tool (#5, #6); tabs that scroll (#4); the All statements trace shows statements when they start (#1)
 - ✅ **Server edition for Windows Server and Linux ([#11](https://github.com/mariuz/fbadmin/issues/11)):** `fbadmin-server` MSI that installs a Windows service (WinSW host, `NT SERVICE\fbadmin` virtual account, data and settings in ProgramData kept on upgrade, silent install with `PORT`, `HOST`, `FIREWALL`, update check off), deb/rpm with a systemd unit (dynamic user), the `fbadmin.toml` configuration file with environment overrides, a rotated log file, and CI that installs, checks `/api/health`, restarts and uninstalls
@@ -312,7 +312,6 @@ Also fixed in this milestone:
 - ✅ **Errors next to regressions:** an error group links to its statement's regression history; the fleet page counts errors (and warns about a new kind); a tracked statement shows its errors ([docs/MONITORING.md](docs/MONITORING.md#continuous-trace), [docs/FLEET.md](docs/FLEET.md))
 - ✅ **Fleet follow-ups:** a "since yesterday" column (hourly snapshots: worse or better, new and resolved problems) and saved filters per user
 - ✅ **Unused index follow-up:** with partial evidence, offer to turn on the continuous trace with a low threshold for a week, put the previous settings back and remind (alert event, inbox) when the week is over ([docs/MONITORING.md](docs/MONITORING.md#collecting-better-evidence))
-- ⬜ **Translation review:** native speakers review the terms added in 2.4 and 2.5 (through Weblate)
 
 ## Milestone 2.7 — Server edition and follow-ups ⬜
 
@@ -351,6 +350,7 @@ Also fixed in this milestone:
 
 - ⬜ **Code signing** of the desktop builds (deferred; the workflow is ready and needs the owner's certificates as repository secrets)
 - ⬜ **Community translations** through Weblate, and more languages
+- ⬜ **Translation review:** native speakers review the terms added since 2.4 (through Weblate)
 - ✅ **Phone and tablet layout** for checking on servers away from a desk: the Object Explorer as a drawer, a ⋯ menu for the toolbar, touch-sized targets, long-press and ⋮ action sheets, full-screen dialogs, the server overview as the phone landing page, a collapsible sidebar on tablets, and add-to-home-screen icons; tested on emulated Pixel, iPhone and iPad screens with accessibility audits in all themes ([docs/MOBILE.md](docs/MOBILE.md))
 - ⬜ **Firebird 6.0 final release** (expected towards the end of 2027): when it ships, switch CI from the `6-snapshot` image to the release image and remove the workarounds the engine no longer needs
 
