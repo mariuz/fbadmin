@@ -608,7 +608,7 @@ _DB_RULES: list[tuple[str, re.Pattern[str], int, Any, str]] = [
 _GLOBAL_ALLOWED = re.compile(
     r"^/api/(query/params|query/isolations|schema/uploads(/.*)?|upgrade/render|replication/conf(?:/write)?|schedules(/.*)?"
     r"|jobs(/.*)?|datacompare/runs/[^/]+|access/me(/.*)?|auth/(logout|password|vault/.*|2fa(/.*)?)"
-    r"|notebooks(/.*)?|links(/.*)?|changes(/.*)?|comments(/.*)?|fleet|maintenance-windows(/.*)?|inbox(/.*)?"
+    r"|notebooks(/.*)?|links(/.*)?|changes(/.*)?|comments(/.*)?|fleet(/.*)?|maintenance-windows(/.*)?|inbox(/.*)?"
     r"|mcp)$")  # MCP: each tool call is checked as the REST requests it makes (fbadmin/mcp.py)
 _TOKEN_FORBIDDEN = re.compile(r"^/api/(auth/(?!status$)|access/me/|admin/tokens(/|$))")
 

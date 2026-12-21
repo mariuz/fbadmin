@@ -181,6 +181,12 @@ class Scheduler:
             apply_due(now)  # approved change requests waiting for a maintenance window
         except Exception:  # noqa: BLE001
             pass
+        try:
+            from ..fleet import snapshot_due
+
+            snapshot_due(now)  # the fleet page's "since yesterday"
+        except Exception:  # noqa: BLE001
+            pass
         return started
 
     def _record(self, s: Schedule, job_id: str | None, started: float, status: str, error: str | None = None,

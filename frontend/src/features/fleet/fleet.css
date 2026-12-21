@@ -9,3 +9,8 @@
 .fl .linkish .muted { color: var(--muted); }
 .fl tr.fl-critical td:first-child { box-shadow: inset 3px 0 0 var(--st-critical); }
 .fl tr.fl-warning td:first-child { box-shadow: inset 3px 0 0 var(--st-warning); }
+.fl .fl-saved { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.fl .fl-saveform { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.fl .fl-since .fl-problems { max-width: 260px; }
+.fl .fl-since li.fl-new { list-style: "+ "; }
+.fl .fl-since li.fl-resolved { list-style: "✓ "; color: var(--muted); }

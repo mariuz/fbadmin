@@ -1,5 +1,6 @@
 /** Roadmap 2.5: fleet health - every database with its newest check-up, forecast, backup, change requests, drift
- * and trace state, from what fbadmin already keeps (no database is connected to). */
+ * and trace state, from what fbadmin already keeps (no database is connected to). Roadmap 2.6: how each changed
+ * since yesterday (hourly snapshots) and each user's saved filters. */
 import { useEffect, useMemo, useState } from "react";
 import { request } from "../../api";
 import { errMsg, useApp, type AppApi } from "../../context";
@@ -28,10 +29,19 @@ export interface FleetRow {
   alerts_24h: { total: number; critical: number; last: string | null };
   errors_24h: { total: number; lock: number; new_kinds: number } | null;
   schedules: string[];
+  problem_keys: string[];
+  since: { at: number; status: Status; change: "worse" | "better" | "same"; new: string[]; resolved: string[] } | null;
 }
 export interface Fleet { generated_at: number; databases: FleetRow[]; counts: Record<Status, number>; tag: string | null; tags: Record<string, number> }
+type Show = "" | "attention" | Status;
+export interface SavedFilter { id: string; name: string; status: Show; tag: string | null; q: string; sort: SortKey; default: boolean }
+type FilterIn = Omit<SavedFilter, "id">;
 export const fleetApi = {
   get: (tag?: string) => request<Fleet>("GET", "/api/fleet" + (tag ? `?tag=${encodeURIComponent(tag)}` : "")),
+  filters: () => request<{ filters: SavedFilter[] }>("GET", "/api/fleet/filters").then((r) => r.filters),
+  addFilter: (f: FilterIn) => request<SavedFilter>("POST", "/api/fleet/filters", f),
+  updateFilter: (id: string, f: FilterIn) => request<SavedFilter>("PUT", `/api/fleet/filters/${encodeURIComponent(id)}`, f),
+  deleteFilter: (id: string) => request<{ ok: boolean }>("DELETE", `/api/fleet/filters/${encodeURIComponent(id)}`),
 };
 
 const TAG_KEY = "fbadmin.fleet.tag";
@@ -44,18 +54,79 @@ N_("waiting"); N_("stopped");
 const RANK: Record<Status, number> = { critical: 3, warning: 2, ok: 1, unknown: 0 };
 const STATUS_LABEL: Record<Status, string> = { critical: N_("Critical"), warning: N_("Warning"), ok: N_("OK"), unknown: N_("Unknown") };
 const ago = (ts: number | null | undefined, now: number) => (ts ? t("{age} ago", { age: fmtAge(now - ts) }) : "–");
-type SortKey = "status" | "database" | "checkup" | "backup" | "alerts" | "errors";
+type SortKey = "status" | "database" | "checkup" | "backup" | "alerts" | "errors" | "since";
+const CHANGE_RANK = { worse: 2, better: 1, same: 0 } as const;
 
 function Pill(props: { s: Status | "ok" }) {
   const cls = { critical: "failed", warning: "running", ok: "finished", unknown: "cancelled" }[props.s];
   return <span className={"pill " + cls}>{t(STATUS_LABEL[props.s])}</span>;
 }
 
+/** How a database changed since about a day ago, from the hourly snapshots. */
+function Since(props: { s: FleetRow["since"]; now: number }) {
+  const s = props.s;
+  if (!s) return <span className="muted" title={t("No snapshot from a day ago yet")}>–</span>;
+  const when = t("since {age} ago", { age: fmtAge(props.now - s.at) });
+  return <div className="fl-since">
+    {s.change === "worse" ? <span className="pill failed">{t("worse")}</span>
+      : s.change === "better" ? <span className="pill finished">{t("better")}</span>
+      : <span className="muted">{s.new.length || s.resolved.length ? t("changed") : t("no change")}</span>}
+    <div className="muted" title={t("Status then: {status}", { status: t(STATUS_LABEL[s.status]) })}>{when}</div>
+    {(s.new.length > 0 || s.resolved.length > 0) && <ul className="fl-problems">
+      {s.new.map((p, i) => <li key={"n" + i} className="fl-new"><span className="sr-only">{t("New:")} </span>{p}</li>)}
+      {s.resolved.map((p, i) => <li key={"r" + i} className="fl-resolved"><span className="sr-only">{t("Resolved:")} </span>{p}</li>)}
+    </ul>}
+  </div>;
+}
+
+/** The saved filters: pick one to apply it, save the current one under a name, delete or make one the default. */
+function SavedFilters(props: { current: FilterIn; apply: (f: SavedFilter) => void; onDefault: (f: SavedFilter) => void }) {
+  const [list, setList] = useState<SavedFilter[]>([]);
+  const [sel, setSel] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [name, setName] = useState("");
+  const [asDefault, setAsDefault] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const reload = () => fleetApi.filters().then((l) => { setList(l); return l; });
+  useEffect(() => {
+    reload().then((l) => { const d = l.find((f) => f.default); if (d) { setSel(d.id); props.onDefault(d); } }).catch(() => {});
+  }, []);
+  const chosen = list.find((f) => f.id === sel);
+  const fail = (e: unknown) => setError(errMsg(e));
+  const save = () => {
+    const f = { ...props.current, name: name.trim(), default: asDefault };
+    const same = list.find((x) => x.name.toLowerCase() === f.name.toLowerCase());
+    (same ? fleetApi.updateFilter(same.id, f) : fleetApi.addFilter(f))
+      .then((r) => reload().then(() => { setSel(r.id); setSaving(false); setName(""); setAsDefault(false); setError(null); })).catch(fail);
+  };
+  return <span className="fl-saved">
+    <select className="text" aria-label={t("Saved filters")} value={sel} onChange={(e) => {
+      setSel(e.target.value); const f = list.find((x) => x.id === e.target.value); if (f) props.apply(f);
+    }}>
+      <option value="">{list.length ? t("Saved filters…") : t("no saved filters")}</option>
+      {list.map((f) => <option key={f.id} value={f.id}>{f.default ? t("{name} (default)", { name: f.name }) : f.name}</option>)}
+    </select>
+    {chosen && <>
+      {!chosen.default && <button className="btn small" onClick={() => fleetApi.updateFilter(chosen.id, { ...chosen, default: true }).then(reload).catch(fail)}>{t("Make default")}</button>}
+      {chosen.default && <button className="btn small" onClick={() => fleetApi.updateFilter(chosen.id, { ...chosen, default: false }).then(reload).catch(fail)}>{t("Not default")}</button>}
+      <button className="btn small" onClick={() => fleetApi.deleteFilter(chosen.id).then(() => { setSel(""); return reload(); }).catch(fail)}>{t("Delete filter")}</button>
+    </>}
+    {!saving && <button className="btn small" onClick={() => { setSaving(true); setName(chosen?.name ?? ""); }}>{t("Save filter…")}</button>}
+    {saving && <form className="fl-saveform" onSubmit={(e) => { e.preventDefault(); if (name.trim()) save(); }}>
+      <input className="text" aria-label={t("Filter name")} placeholder={t("Filter name")} value={name} autoFocus onChange={(e) => setName(e.target.value)} />
+      <label><input type="checkbox" checked={asDefault} onChange={(e) => setAsDefault(e.target.checked)} /> {t("open with it")}</label>
+      <button className="btn small primary" type="submit" disabled={!name.trim()}>{t("Save")}</button>
+      <button className="btn small" type="button" onClick={() => { setSaving(false); setError(null); }}>{t("Cancel")}</button>
+    </form>}
+    {error && <span className="err" role="alert">{error}</span>}
+  </span>;
+}
+
 function FleetTab(props: { visible: boolean }) {
   const app = useApp();
   const [data, setData] = useState<Fleet | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<"" | "attention" | Status>("");
+  const [filter, setFilter] = useState<Show>("");
   const [q, setQ] = useState("");
   const [tag, setTagState] = useState(savedTag);
   const setTag = (v: string) => {
@@ -63,6 +134,7 @@ function FleetTab(props: { visible: boolean }) {
     try { localStorage.setItem(TAG_KEY, v); } catch { /* private window */ }
   };
   const [sort, setSort] = useState<SortKey>("status");
+  const apply = (f: SavedFilter) => { setFilter(f.status); setTag(f.tag ?? ""); setQ(f.q); setSort(f.sort); };
   const load = () => fleetApi.get(tag).then((d) => { setData(d); setError(null); }).catch((e) => setError(errMsg(e)));
   useEffect(() => {
     if (!props.visible) return;
@@ -82,6 +154,7 @@ function FleetTab(props: { visible: boolean }) {
       checkup: (x) => -((x.checkup?.critical ?? 0) * 1000 + (x.checkup?.warning ?? 0)),
       backup: (x) => -(x.backup?.age_hours ?? (x.backup ? 0 : 1e9)), alerts: (x) => -x.alerts_24h.total,
       errors: (x) => -((x.errors_24h?.new_kinds ?? 0) * 1e6 + (x.errors_24h?.total ?? -1)),
+      since: (x) => (x.since ? -(CHANGE_RANK[x.since.change] * 1000 + x.since.new.length * 10 + x.since.resolved.length) : 1),
     };
     return [...r].sort((a, b) => { const ka = key[sort](a), kb = key[sort](b); return ka < kb ? -1 : ka > kb ? 1 : a.database.localeCompare(b.database); });
   }, [data, filter, q, sort]);
@@ -94,7 +167,7 @@ function FleetTab(props: { visible: boolean }) {
         <strong>{t("Fleet health")}</strong>
         {data && (["critical", "warning", "ok", "unknown"] as Status[]).map((s) => data.counts[s] ? <span key={s}><Pill s={s} /> {data.counts[s]}</span> : null)}
         <span className="sep" />
-        <select className="text" aria-label={t("Show")} value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
+        <select className="text" aria-label={t("Show")} value={filter} onChange={(e) => setFilter(e.target.value as Show)}>
           <option value="">{t("all databases")}</option>
           <option value="attention">{t("needing attention")}</option>
           <option value="critical">{t("critical")}</option><option value="warning">{t("warning")}</option>
@@ -102,6 +175,7 @@ function FleetTab(props: { visible: boolean }) {
         </select>
         <TagSelect value={tag} onChange={setTag} empty={t("every environment")} untagged counts={data?.tags} />
         <input className="text" type="search" aria-label={t("Search")} placeholder={t("Search…")} value={q} onChange={(e) => setQ(e.target.value)} />
+        <SavedFilters current={{ name: "", status: filter, tag: tag || null, q, sort, default: false }} apply={apply} onDefault={apply} />
         <button className="btn small" onClick={load} aria-label={t("Refresh")}><IconRefresh size={12} /></button>
         <button className="btn small" onClick={() => app.openTab({ kind: "overview", title: t("Overview") })}>{t("Live overview")}</button>
       </div>
@@ -109,7 +183,7 @@ function FleetTab(props: { visible: boolean }) {
       {error && <div className="err">{error}</div>}
       {data && rows.length === 0 && <div className="muted">{data.databases.length || tag ? t("No database matches.") : t("No databases registered.")}</div>}
       {rows.length > 0 && <div className="grid-wrap" tabIndex={0} role="region" aria-label={t("Fleet health")}><table className="grid fl-grid">
-        <thead><tr>{th("status", t("Status"))}{th("database", t("Database"))}{th("checkup", t("Check-up"))}<th>{t("Forecast")}</th>{th("backup", t("Backup"))}<th>{t("Drift")}</th><th>{t("Change requests")}</th><th>{t("History / trace")}</th>{th("errors", t("Errors (24 h)"))}{th("alerts", t("Alerts (24 h)"))}</tr></thead>
+        <thead><tr>{th("status", t("Status"))}{th("database", t("Database"))}{th("checkup", t("Check-up"))}<th>{t("Forecast")}</th>{th("backup", t("Backup"))}<th>{t("Drift")}</th><th>{t("Change requests")}</th><th>{t("History / trace")}</th>{th("errors", t("Errors (24 h)"))}{th("alerts", t("Alerts (24 h)"))}{th("since", t("Since yesterday"))}</tr></thead>
         <tbody>{rows.map((r) => (
           <tr key={`${r.server_id}/${r.database_id}`} className={"fl-" + r.status}>
             <td><Pill s={r.status} />{r.problems.length > 0 && <ul className="fl-problems">{r.problems.map((p, i) => <li key={i}>{p}</li>)}</ul>}</td>
@@ -136,6 +210,7 @@ function FleetTab(props: { visible: boolean }) {
               {r.errors_24h.new_kinds ? <div className="err">{t("{n} new kind(s)", { n: r.errors_24h.new_kinds })}</div> : null}</button>
               : <span className="muted" title={t("The continuous trace is off")}>–</span>}</td>
             <td className="num">{r.alerts_24h.total ? <span title={r.alerts_24h.last ?? undefined}>{r.alerts_24h.total}{r.alerts_24h.critical ? ` (${t("{n} critical", { n: r.alerts_24h.critical })})` : ""}</span> : "0"}</td>
+            <td><Since s={r.since} now={now} /></td>
           </tr>
         ))}</tbody>
       </table></div>}

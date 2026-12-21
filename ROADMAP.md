@@ -310,7 +310,7 @@ Also fixed in this milestone:
 - ✅ **Incident view:** pick a time and see the timeline, alerts, trace errors, slow statements and lock waits around it on one time axis, from fbadmin's records without connecting to the database; *Investigate…* next to an alert opens it at the alert's time ([docs/INCIDENT.md](docs/INCIDENT.md))
 - ✅ **Explain a regression:** for a statement that got slower, the plan diff, the changes to its tables (DDL from the timeline, selectivity) and an optional AI suggestion; *Why slower?…* names the likely causes (a dropped or inactive index, outdated selectivity, a new full scan, a change to its tables) with the SQL that fixes each ([docs/MONITORING.md](docs/MONITORING.md#why-slower))
 - ✅ **Errors next to regressions:** an error group links to its statement's regression history; the fleet page counts errors (and warns about a new kind); a tracked statement shows its errors ([docs/MONITORING.md](docs/MONITORING.md#continuous-trace), [docs/FLEET.md](docs/FLEET.md))
-- ⬜ **Fleet follow-ups:** a "since yesterday" column and saved filters
+- ✅ **Fleet follow-ups:** a "since yesterday" column (hourly snapshots: worse or better, new and resolved problems) and saved filters per user
 - ⬜ **Unused index follow-up:** with partial evidence, offer to turn on the continuous trace with a low threshold for a week, and remind when the week is over
 - ⬜ **Translation review:** native speakers review the terms added in 2.4 and 2.5 (through Weblate)
 

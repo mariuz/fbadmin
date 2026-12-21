@@ -1506,13 +1506,56 @@ export interface paths {
         };
         /**
          * Fleet Health
-         * @description One row per database: history, check-up, forecast, backup, drift, change requests, trace, alerts.
+         * @description One row per database: history, check-up, forecast, backup, drift, change requests, trace, errors, alerts,
+         *     and ``since``: how it changed since about a day ago (worse, better, new and resolved problems).
          *     ``tag`` keeps the databases with that environment tag (production, staging, test, development or untagged).
          */
         get: operations["fleet_health_api_fleet_get"];
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fleet/filters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Filters
+         * @description Your saved filters of the fleet page.
+         */
+        get: operations["filters_api_fleet_filters_get"];
+        put?: never;
+        /**
+         * Add Filter
+         * @description Save a filter (status, tag, search, sort); ``default`` opens the page with it.
+         */
+        post: operations["add_filter_api_fleet_filters_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fleet/filters/{fid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Filter */
+        put: operations["update_filter_api_fleet_filters__fid__put"];
+        post?: never;
+        /** Delete Filter */
+        delete: operations["delete_filter_api_fleet_filters__fid__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -7625,6 +7668,33 @@ export interface components {
             /** Target */
             target?: string | null;
         };
+        /** FilterIn */
+        FilterIn: {
+            /**
+             * Default
+             * @default false
+             */
+            default?: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Q
+             * @default
+             */
+            q?: string;
+            /**
+             * Sort
+             * @default status
+             */
+            sort?: string;
+            /**
+             * Status
+             * @default
+             */
+            status?: string;
+            /** Tag */
+            tag?: string | null;
+        };
         /** GenerateIn */
         GenerateIn: {
             /**
@@ -12887,6 +12957,125 @@ export interface operations {
             };
             header?: never;
             path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    filters_api_fleet_filters_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    add_filter_api_fleet_filters_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FilterIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_filter_api_fleet_filters__fid__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FilterIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_filter_api_fleet_filters__fid__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fid: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
