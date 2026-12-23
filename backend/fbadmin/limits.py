@@ -89,7 +89,7 @@ class RateLimitMiddleware:
     async def __call__(self, scope, receive, send):
         path = scope.get("path", "")
         # Health checks (container/Kubernetes probes) are never throttled.
-        if self.limiter is None or scope["type"] != "http" or not path.startswith("/api/") or path == "/api/health":
+        if self.limiter is None or scope["type"] != "http" or not path.startswith("/api/") or path in ("/api/health", "/api/health/ready"):
             return await self.app(scope, receive, send)
         wait = self.limiter.hit(self._client(scope))
         if wait > 0:

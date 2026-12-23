@@ -76,6 +76,8 @@ class Scheduler:
         self._next: dict[str, float] = {}
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self.interval = 15.0
+        self.beat = 0.0  # time of the loop's last sign of life (the readiness check reads it)
         self.schedules: dict[str, Schedule] = {}
         self.history: list[dict] = []
         self._load()
@@ -504,18 +506,31 @@ class Scheduler:
         if self._thread and self._thread.is_alive():
             return
 
+        self.interval = interval
+        self.beat = time.time()
+
         def loop() -> None:
             while not self._stop.wait(interval):
+                self.beat = time.time()
                 try:
                     self.tick()
                 except Exception:  # noqa: BLE001
                     pass
+                self.beat = time.time()
 
         self._thread = threading.Thread(target=loop, name="fbadmin-scheduler", daemon=True)
         self._thread.start()
 
     def stop(self) -> None:
         self._stop.set()
+
+    def alive(self) -> bool:
+        return bool(self._thread and self._thread.is_alive() and not self._stop.is_set())
+
+
+def current() -> Scheduler | None:
+    """The scheduler the app started (None before startup or in tests without the app's lifespan)."""
+    return _scheduler
 
 
 _scheduler: Scheduler | None = None

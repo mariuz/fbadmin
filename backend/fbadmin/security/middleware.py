@@ -23,7 +23,7 @@ SESSION_COOKIE = "fbadmin_session"
 CSRF_COOKIE = "fbadmin_csrf"
 CSRF_HEADER = "x-csrf-token"
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
-PUBLIC_API = re.compile(r"^/api/(health$|auth/(status|login|login/mfa|login/mfa-setup|setup|logout|oidc/.*)$)")
+PUBLIC_API = re.compile(r"^/api/(health(/ready)?$|auth/(status|login|login/mfa|login/mfa-setup|setup|logout|oidc/.*)$)")
 SECURITY_HEADERS = [
     (b"x-content-type-options", b"nosniff"),
     (b"x-frame-options", b"DENY"),

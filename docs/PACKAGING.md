@@ -70,7 +70,7 @@ opens the browser) and `fbadmin-desktop` (native window). Extras: `desktop` (pyw
 
 `Dockerfile` builds the UI in a `node` stage (on the build platform, since the output is
 architecture-independent) and installs the backend into `python:3.12-slim`. It runs as
-uid 1000, exposes 5050, keeps data in `/data` and has a `HEALTHCHECK` on `/api/health`.
+uid 1000, exposes 5050, keeps data in `/data` and has a `HEALTHCHECK` on `/api/health/ready`.
 `docker.yml` builds `linux/amd64,linux/arm64` with QEMU + Buildx, pushes `edge` from `main`
 and semver tags from releases, with SBOM and provenance attestations. Pull requests that
 touch the Dockerfile build both platforms without pushing.

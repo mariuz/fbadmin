@@ -142,10 +142,35 @@ fbadmin.example.com {
 
 See [Security](../SECURITY.md) for server mode, logins and the checklist of a shared deployment.
 
-## Health check
+## Health checks
 
-`GET /api/health` answers `{"status": "ok", "version": "..."}` without a login, for load balancers, monitoring
-and service managers.
+Both answer without a login and are never rate limited:
+
+| Endpoint | Answers | Use it for |
+|---|---|---|
+| `GET /api/health` | `200 {"status": "ok", "version": "..."}` while the process answers HTTP | Liveness: restart fbadmin when it stops answering |
+| `GET /api/health/ready` | `200` when fbadmin can do its work, `503` when it cannot | Readiness: send users to this instance (Kubernetes readiness probes, load balancers, uptime monitors, the Docker `HEALTHCHECK`) |
+
+`/api/health/ready` checks
+
+- **storage**: the data directory takes a write (a small file is written, flushed to disk, read back and removed)
+  and, in server mode, the security database answers;
+- **scheduler**: the thread that runs schedules, alerts and follow-ups is running and showed a sign of life in
+  the last 10 minutes (`FBADMIN_READY_SCHEDULER_STALE`).
+
+Each check has 3 seconds (`FBADMIN_READY_TIMEOUT`), so a hung disk (a dead network share) gives a quick 503
+instead of a probe that hangs. The answer says which check failed and why in a word, without paths or error
+texts (it is public); the details are in fbadmin's log.
+
+```json
+{"status": "not_ready", "version": "2.6.0",
+ "checks": {"storage": {"ok": false, "reason": "failed"}, "scheduler": {"ok": true, "last_beat_s": 4}}}
+```
+
+Point liveness probes at `/api/health` and readiness probes at `/api/health/ready`: a full disk should take the
+instance out of the load balancer, not restart it in a loop. The Kubernetes manifests and the Helm chart in
+`deploy/` do this. WinSW has no health checks of its own (it restarts the service when the process exits); point
+your monitoring at `/api/health/ready`.
 
 ## Building the packages
 

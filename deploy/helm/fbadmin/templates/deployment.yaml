@@ -115,7 +115,7 @@ spec:
             periodSeconds: 30
             timeoutSeconds: 5
           readinessProbe:
-            httpGet: { path: /api/health, port: http }
+            httpGet: { path: /api/health/ready, port: http }
             periodSeconds: 10
             timeoutSeconds: 5
           resources:

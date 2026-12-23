@@ -4,7 +4,7 @@
 
 The official image is multi-arch (`linux/amd64`, `linux/arm64`), runs as the unprivileged
 user `fbadmin` (uid 1000), keeps its data in `/data` and has a health check on
-`/api/health`.
+`/api/health/ready` (see [Health checks](service.md#health-checks)).
 
 | Tag | Meaning |
 |---|---|

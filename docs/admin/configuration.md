@@ -45,6 +45,8 @@ fbadmin-desktop [--port PORT] [--browser] [--log-level LEVEL]
 | `FBADMIN_UPLOAD_FREE_MARGIN` | `268435456` (256 MiB) | Free space to keep in the data directory: an upload that would leave less is refused before it starts (HTTP 507), and stopped if the disk fills while it runs |
 | `FBADMIN_DISCONNECT_ON_CLOSE` | `15` | Seconds after the last fbadmin browser tab closed before everything is disconnected (a reload comes back in time); `0` turns it off |
 | `FBADMIN_TAB_TIMEOUT` | `600` | Seconds without a heartbeat (sent every minute) after which a browser tab counts as gone (a crashed browser); when it was the last tab, everything is disconnected. `0` turns it off |
+| `FBADMIN_READY_TIMEOUT` | `3` | Seconds each check of `/api/health/ready` may take before it counts as failed (a hung disk) |
+| `FBADMIN_READY_SCHEDULER_STALE` | `600` | Seconds without a sign of life from the scheduler after which `/api/health/ready` answers 503 |
 | `FBADMIN_META_POOL_SIZE` | `3` | Metadata connections per database (see below) |
 | `FBADMIN_DRIVER` | `auto` | Database driver for server connections: `auto` (native `firebird-driver` when a Firebird 4+ client library is available, else pure-Python `firebirdsql`), `native` or `firebirdsql`. Overrides the setting in the UI (see [Drivers](../DRIVERS.md)) |
 | `FBADMIN_FBCLIENT` | | Path of `libfbclient` for the native driver (default: the embedded engine's, else the system library path). Overrides the setting in the UI |
@@ -81,7 +83,7 @@ format; a relative path is in the data directory. The file is rotated when it re
 
 The rate limiter and the body size limit are generic and apply to every API request
 (login throttling in server mode is separate). A rejected request gets HTTP 429 with a
-`Retry-After` header (`/api/health` is never throttled, so probes keep working), or HTTP 413, and a JSON body with `code` `rate_limited` or
+`Retry-After` header (`/api/health` and `/api/health/ready` are never throttled, so probes keep working), or HTTP 413, and a JSON body with `code` `rate_limited` or
 `request_too_large`. The UI polls a few endpoints every few seconds per open tab, so keep
 the rate limit well above 60 requests per minute per user.
 
