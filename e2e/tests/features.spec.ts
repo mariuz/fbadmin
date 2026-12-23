@@ -105,9 +105,13 @@ test("monitoring: performance dashboard and index advisor", async () => {
 
 test("monitoring: profiler runs a procedure and shows PSQL hot spots", async () => {
   await menu(DB_LABEL, "Profiler");
-  const editorScope = pane();
-  await setEditor(page, editorScope, "SELECT * FROM P_SUM(5000)");
-  await pane().locator("button", { hasText: "Profile (F5)" }).click();
+  // the new tab is activated a tick later: until then pane() is still the Performance tab, whose workload editor
+  // would get the statement (and the Profiler's Profile button stays disabled)
+  const profile = pane().locator("button", { hasText: "Profile (F5)" });
+  await expect(profile).toBeVisible();
+  await setEditor(page, pane(), "SELECT * FROM P_SUM(5000)");
+  await expect(profile).toBeEnabled();
+  await profile.click();
   await expect(pane()).toContainText("PSQL hot spots", { timeout: 30_000 });
   await expect(pane()).toContainText("P_SUM");
 });

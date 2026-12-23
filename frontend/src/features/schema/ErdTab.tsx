@@ -126,6 +126,9 @@ export function ErdTab({ tab, visible }: { tab: WorkTab; visible: boolean }) {
   };
   useEffect(() => { load(); }, []);
   useEffect(() => {
+    if (visible && fitLater.current) { const list = fitLater.current; setTimeout(() => fit(list), 0); }
+  }, [visible]);
+  useEffect(() => {
     try {
       const pos: Record<string, { x: number; y: number }> = {};
       for (const n of nodes) if (!n.isNew) pos[n.name] = { x: n.x, y: n.y };
@@ -141,10 +144,14 @@ export function ErdTab({ tab, visible }: { tab: WorkTab; visible: boolean }) {
     const x1 = Math.max(...list.map((n) => n.x + nodeW(n))), y1 = Math.max(...list.map((n) => n.y + nodeH(n, keysOnly)));
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   };
+  // a fit asked for while the tab is hidden (0x0 canvas) waits until the tab is shown
+  const fitLater = useRef<Node[] | null>(null);
   const fit = (list: Node[] = nodes) => {
     const el = svgRef.current;
     if (!el || !list.length) return;
     const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) { fitLater.current = list; return; }
+    fitLater.current = null;
     const b = bbox(list);
     const k = Math.min(1.2, Math.max(0.15, Math.min((r.width - 40) / b.w, (r.height - 40) / b.h)));
     setView({ k, tx: (r.width - b.w * k) / 2 - b.x * k, ty: (r.height - b.h * k) / 2 - b.y * k });
