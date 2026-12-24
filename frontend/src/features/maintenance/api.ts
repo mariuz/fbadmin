@@ -46,7 +46,14 @@ export interface TraceSummary {
   id: string; server_id: string; name: string; template: string; database: string | null; session_id: number | null;
   status: string; error: string | null; started_at: number; stopped_at: number | null; event_count: number; line_count: number; config: string;
 }
-export interface TraceEvent { seq: number; time: string; pid: number; type: string; attachment: number | null; user: string | null; duration_ms: number | null; sql: string | null; plan: string | null; text: string }
+export interface TraceEvent { seq: number; time: string; pid: number; type: string; attachment: number | null; user: string | null; duration_ms: number | null; records?: number | null; sql: string | null; plan: string | null; text: string }
+/** One row per statement (or procedure, function, trigger): running from its START event until its FINISH. */
+export interface TraceRow {
+  row: number; updated: number; kind: "statement" | "procedure" | "function" | "trigger" | "event"; status: "running" | "finished" | "failed" | null;
+  object: string | null; type: string; time: string; finish_time: string | null; attachment: number | null; user: string | null;
+  duration_ms: number | null; records: number | null; sql: string | null; plan: string | null; text: string; start_text: string | null;
+  received_at: number; finished_at: number | null;
+}
 export interface TraceTemplate { id: string; label: string; description: string; params: Record<string, number> }
 
 export interface Schedule {
@@ -153,6 +160,8 @@ export const mapi = {
   traceStart: (sid: string, body: Body<"/api/servers/{server_id}/trace/sessions", "post">) => request<TraceSummary>("POST", `${srv(sid)}/trace/sessions`, body),
   traceEvents: (sid: string, id: string, after: number) =>
     request<{ session: TraceSummary; events: TraceEvent[]; last_seq: number }>("GET", `${srv(sid)}/trace/sessions/${id}/events?after=${after}&limit=2000`),
+  traceStatements: (sid: string, id: string, after: number) =>
+    request<{ session: TraceSummary; rows: TraceRow[]; last_seq: number; server_now: number }>("GET", `${srv(sid)}/trace/sessions/${id}/statements?after=${after}&limit=2000`),
   traceStop: (sid: string, id: string) => request<TraceSummary>("POST", `${srv(sid)}/trace/sessions/${id}/stop`),
   traceDelete: (sid: string, id: string) => request<void>("DELETE", `${srv(sid)}/trace/sessions/${id}`),
   traceDownloadUrl: (sid: string, id: string) => `${srv(sid)}/trace/sessions/${id}/download`,

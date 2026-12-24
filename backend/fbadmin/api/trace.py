@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 from fastapi import APIRouter
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
@@ -86,6 +88,16 @@ def events(server_id: str, local_id: str, after: int = 0, q: str | None = None, 
     evs = sess.events_after(after, q, [t for t in (types or "").split(",") if t], limit)
     return {"session": sess.summary(), "events": evs,
             "last_seq": sess.event_count}
+
+
+@router.get("/sessions/{local_id}/statements")
+def statements(server_id: str, local_id: str, after: int = 0, limit: int = 1000):
+    """One row per statement (and procedure, function, trigger): "running" from its START event until its FINISH.
+    ``after``: the ``last_seq`` of the previous call; returns the rows changed since (new or finished)."""
+    sess = T.get_trace_manager().get(local_id)
+    rows = sess.statements_after(after, limit)
+    last = max((r["updated"] for r in rows), default=after)
+    return {"session": sess.summary(), "rows": rows, "last_seq": last, "server_now": time.time()}
 
 
 @router.post("/sessions/{local_id}/stop")

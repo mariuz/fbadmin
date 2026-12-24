@@ -131,6 +131,26 @@ is closed: a SELECT whose rows are not all fetched yet, such as one in the Query
 shows its first page, finishes when it is fetched to the end or the next statement runs.
 Its `EXECUTE_STATEMENT_START` event shows it right away.
 
+### One row per statement
+
+By default the view pairs the two events: a statement's START and FINISH are **one row**,
+shown as *running* (with the time so far) from its start until it finishes, then *finished*
+or *failed* with its time, rows fetched and plan. The same goes for procedures, functions and
+triggers, so a procedure called by a statement is a row of its own between them. The
+**Show** list narrows the rows to the ones *running now* or to one kind; the details show
+the start event and the finish event. Events that come alone (errors, connections,
+transactions) keep their own row, and so does a FINISH whose START was not traced (the
+*slow queries* template logs only the finish). A row still open when the session stops reads
+*not finished*. Clear **One row per statement** to see every event on its own row, as the
+server wrote it; the choice is remembered.
+
+Rows are matched by attachment and by the line Firebird writes after the transaction
+(`Statement 331:`, `Procedure ZP:`, `Trigger ZT_BI FOR ZT (BEFORE INSERT):`, quoted and with
+the schema on Firebird 6), innermost first for a recursive call. The API is
+`GET /api/servers/{sid}/trace/sessions/{id}/statements?after=<last_seq>`: it returns the rows
+new or changed since `after` (a finished row comes again with the same `row` id), so a client
+replaces rows by id. The continuous trace keeps no rows: it only needs finished statements.
+
 An always-on session that feeds the slow statement log and query regressions is the
 [continuous trace](MONITORING.md#continuous-trace) of the History tab.
 
@@ -358,7 +378,7 @@ published Signature V4 examples and needs no network.
 | `POST …/maintenance/gstat` → `GET /api/servers/{sid}/maintenance/gstat/{job}` | parsed statistics |
 | `POST …/maintenance/encrypt`, `/decrypt`, `GET /crypt-state` | encryption |
 | `GET …/maintenance/config` | RDB$CONFIG |
-| `/api/servers/{sid}/trace/…` | templates, preview, sessions, events, stop, download |
+| `/api/servers/{sid}/trace/…` | templates, preview, sessions, events, statements (one row per statement), stop, download |
 | `/api/schedules/…` | schedules CRUD, run, history, backups, cron preview |
 | `POST /api/schedules/{id}/backups/verify` (`{"path": …}`) | test restore of one archived backup (job) |
 | `GET /api/schedules/{id}/drift` | latest report of a schema drift check ([details](SCHEMA_DRIFT.md#api)) |
@@ -375,7 +395,9 @@ published Signature V4 examples and needs no network.
 * Tests: `backend/tests/test_maintenance.py` (live server: roundtrips with data
   verification, nbackup chain, shutdown/online, properties, limbo via a prepared 2PC
   transaction, validation, gstat, trace, scheduler, RDB$CONFIG, encryption error path) and
-  `test_maintenance_units.py` (parser, cron, trace parsing, SPB). They pass on Firebird 3, 4 and 5;
+  `test_maintenance_units.py` (parser, cron, trace parsing, SPB), and `test_trace_rows.py` (one row
+  per statement, with the event formats of each version and an open cursor on a live server). They
+  pass on Firebird 3, 4 and 5;
   version-gated features assert the "requires Firebird N" error on older servers.
 * nbackup and "backup to server file" tests leave their `.nbk`/`.fbk` files in the server's
   data directory (the Services API cannot delete files).

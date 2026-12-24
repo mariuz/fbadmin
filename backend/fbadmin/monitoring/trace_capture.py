@@ -271,7 +271,8 @@ def start(server_id: str, db_id: str, threshold_ms: int, wait: float = 10, psql:
         cap.threshold_ms = threshold_ms
         cap.psql = psql
     sess = TraceSession(server_id, f"fbadmin continuous capture: {db.name}", trace_config(db.path, threshold_ms, psql),
-                        "continuous", db.path, keep_file=False, on_event=cap.on_event)
+                        "continuous", db.path, keep_file=False, on_event=cap.on_event,
+                        statement_rows=False)
     cap.sess = sess
     cap.started_at = time.time()
     cap.sessions += 1

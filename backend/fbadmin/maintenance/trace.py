@@ -86,6 +86,7 @@ def build_config(template: str, database: str | None = None, *, time_threshold: 
 _HEADER_RE = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+)\s+\((\d+):(\w+)\)\s+(.+?)\s*$")
 _ATT_RE = re.compile(r"\(ATT_(\d+),\s*([^:,]+)")
 _MS_RE = re.compile(r"^\s*(\d+) ms")
+_RECORDS_RE = re.compile(r"^\s*(\d+) records? fetched")
 
 
 def parse_event(seq: int, header: re.Match, body: list[str]) -> dict:
@@ -128,7 +129,98 @@ def parse_event(seq: int, header: re.Match, body: list[str]) -> dict:
         ev["sql"] = "\n".join(sql).strip()
     if plan:
         ev["plan"] = "\n".join(plan).strip()
+    for line in body:
+        m = _RECORDS_RE.match(line)
+        if m:
+            ev["records"] = int(m.group(1))
+            break
     return ev
+
+
+# ------------------------------------------------------------------ one row per statement
+# A statement (or procedure, function, trigger) is traced as a START event when it begins and a FINISH event (with
+# its time, plan and counters) when it ends - for a SELECT, when its cursor is closed. Both carry the attachment and
+# the same line after the transaction: "Statement 331:", "Procedure ZP:", "Trigger ZT_BI FOR ZT (BEFORE INSERT):"
+# (Firebird 5+) or "ZT_BI FOR ZT (BEFORE INSERT)" (Firebird 3 and 4).
+_PAIRED_RE = re.compile(r"^(?:(FAILED|UNAUTHORIZED)\s+)?EXECUTE_(STATEMENT|PROCEDURE|FUNCTION|TRIGGER)_(START|FINISH)$")
+
+
+def pair_key(ev: dict) -> tuple[tuple, str, str, str | None] | None:
+    """((attachment, kind, object), kind, "START"|"FINISH", "FAILED"|"UNAUTHORIZED"|None), or None when the event is
+    not one half of a pair."""
+    m = _PAIRED_RE.match(ev["type"])
+    if m is None or ev.get("attachment") is None:
+        return None
+    obj = None
+    after_tra = False
+    for line in ev["text"].split("\n")[1:]:
+        s = line.strip()
+        if not after_tra:
+            after_tra = s.startswith("(TRA_")
+            continue
+        if s:
+            obj = s.rstrip(":")
+            break
+    if obj is None:
+        return None
+    kind = m.group(2).lower()
+    return (ev["attachment"], kind, obj), kind, m.group(3), m.group(1)
+
+
+class StatementRows:
+    """The events of a session as one row per statement: a START opens a row ("running"); its FINISH completes the
+    same row (time, plan, records, "finished" or "failed"). Events that come alone (errors, connections, a FINISH
+    whose START was not traced) are rows of their own. Each row remembers the last event that changed it
+    (``updated``), so a client can ask for the rows changed since its last poll."""
+
+    def __init__(self, cap: int = MAX_EVENTS):
+        self.cap = cap
+        self.rows: collections.OrderedDict[int, dict] = collections.OrderedDict()
+        self.open: dict[tuple, list[int]] = {}
+
+    def _new(self, ev: dict, now: float, kind: str | None, status: str | None, obj: str | None) -> dict:
+        row = {"row": ev["seq"], "updated": ev["seq"], "kind": kind or "event", "status": status, "object": obj,
+               "type": ev["type"], "time": ev["time"], "finish_time": None, "attachment": ev["attachment"],
+               "user": ev["user"], "duration_ms": ev["duration_ms"], "records": ev.get("records"), "sql": ev["sql"],
+               "plan": ev["plan"], "text": ev["text"], "start_text": None, "received_at": now, "finished_at": None}
+        self.rows[ev["seq"]] = row
+        while len(self.rows) > self.cap:
+            self.rows.popitem(last=False)
+            if len(self.open) > self.cap:  # STARTs whose rows are gone: forget them
+                self.open = {k: v for k, v in ((k, [i for i in ids if i in self.rows]) for k, ids in self.open.items()) if v}
+        return row
+
+    def add(self, ev: dict, now: float | None = None) -> dict:
+        now = time.time() if now is None else now
+        pk = pair_key(ev)
+        if pk is None:
+            return self._new(ev, now, None, None, None)
+        key, kind, phase, failed = pk
+        if phase == "START":
+            row = self._new(ev, now, kind, "running", key[2])
+            self.open.setdefault(key, []).append(row["row"])
+            return row
+        status = "failed" if failed else "finished"
+        ids = self.open.get(key)
+        while ids:  # the innermost open one (a recursive procedure)
+            row = self.rows.get(ids.pop())
+            if row is not None:
+                if not ids:
+                    self.open.pop(key, None)
+                start_text = row["text"]
+                row.update({"updated": ev["seq"], "status": status, "type": ev["type"], "finish_time": ev["time"],
+                            "duration_ms": ev["duration_ms"], "records": ev.get("records"),
+                            "sql": ev["sql"] or row["sql"], "plan": ev["plan"] or row["plan"], "text": ev["text"],
+                            "start_text": start_text, "user": row["user"] or ev["user"], "finished_at": now})
+                return row
+        self.open.pop(key, None)
+        row = self._new(ev, now, kind, status, key[2])  # its START was not traced (e.g. only FINISH is logged)
+        row.update({"finish_time": ev["time"], "finished_at": now})
+        return row
+
+    def changed_after(self, after: int = 0, limit: int = 1000) -> list[dict]:
+        out = sorted((r for r in self.rows.values() if r["updated"] > after), key=lambda r: r["updated"])
+        return [dict(r) for r in out[:limit]]
 
 
 def parse_session_list(lines: list[str]) -> list[dict]:
@@ -165,7 +257,7 @@ class TraceSession:
     ``on_event``: called with each parsed event (in the reading thread; it must not raise)."""
 
     def __init__(self, server_id: str, name: str, config: str, template: str, database: str | None, *,
-                 keep_file: bool = True, on_event=None):
+                 keep_file: bool = True, on_event=None, statement_rows: bool = True):
         self.id = uuid.uuid4().hex[:12]
         self.server_id = server_id
         self.name = name
@@ -182,6 +274,7 @@ class TraceSession:
         self.line_count = 0
         self.file = settings.data_dir / "traces" / f"{self.id}.log" if keep_file else None
         self.on_event = on_event
+        self.statements = StatementRows() if statement_rows else None
         self._lock = threading.Lock()
         self._pending: tuple[re.Match, list[str]] | None = None
         self._stop = threading.Event()
@@ -203,6 +296,8 @@ class TraceSession:
             self.event_count += 1
             ev = parse_event(self.event_count, header, body)
             self.events.append(ev)
+            if self.statements is not None:
+                self.statements.add(ev)
         if self.on_event is not None:
             try:
                 self.on_event(ev)
@@ -274,6 +369,13 @@ class TraceSession:
             ql = q.lower()
             evs = [e for e in evs if ql in e["text"].lower()]
         return evs[:limit]
+
+
+    def statements_after(self, after: int = 0, limit: int = 1000) -> list[dict]:
+        if self.statements is None:
+            return []
+        with self._lock:
+            return self.statements.changed_after(after, limit)
 
 
 class TraceManager:

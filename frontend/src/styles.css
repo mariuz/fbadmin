@@ -122,6 +122,9 @@ code, pre, .mono { font-family: var(--mono); font-size: 12px; }
 input.text, select.text, textarea.text { border: 1px solid var(--border); background: var(--panel); border-radius: var(--radius); padding: 5px 8px; outline: none; }
 input.text:focus, select.text:focus, textarea.text:focus { border-color: var(--accent-2); box-shadow: 0 0 0 2px var(--accent-soft); }
 .muted { color: var(--muted); }
+/* the selected trace session: muted text on the selection colour would be too faint */
+.trace-session.current { background: var(--select); }
+.trace-session.current .muted { color: var(--text); }
 .err { color: var(--danger); }
 .ok { color: var(--ok); }
 .warn { color: var(--warn); }
