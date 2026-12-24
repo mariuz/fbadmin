@@ -1,7 +1,7 @@
 /** Roadmap 2.5: fleet health - every database with its newest check-up, forecast, backup, change requests, drift
  * and trace state, from what fbadmin already keeps (no database is connected to). Roadmap 2.6: how each changed
  * since yesterday (hourly snapshots) and each user's saved filters. */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { request } from "../../api";
 import { errMsg, useApp, type AppApi } from "../../context";
 import { N_, t } from "../../i18n";
@@ -135,7 +135,16 @@ function FleetTab(props: { visible: boolean }) {
   };
   const [sort, setSort] = useState<SortKey>("status");
   const apply = (f: SavedFilter) => { setFilter(f.status); setTag(f.tag ?? ""); setQ(f.q); setSort(f.sort); };
-  const load = () => fleetApi.get(tag).then((d) => { setData(d); setError(null); }).catch((e) => setError(errMsg(e)));
+  // the answer for an earlier tag can arrive after the one for the current tag (a saved default filter applied
+  // while the first load runs): only the current tag's answer counts
+  const tagNow = useRef(tag);
+  tagNow.current = tag;
+  const load = () => {
+    const asked = tag;
+    fleetApi.get(asked)
+      .then((d) => { if (tagNow.current === asked) { setData(d); setError(null); } })
+      .catch((e) => { if (tagNow.current === asked) setError(errMsg(e)); });
+  };
   useEffect(() => {
     if (!props.visible) return;
     load();

@@ -135,11 +135,22 @@ export async function shot(page: Page, name: string, opts: { keepScroll?: boolea
   if (size) await page.setViewportSize(size);
 }
 
-/** A topbar button; on a window too narrow for it, from the "⋯" menu (which this opens). */
+/**
+ * A topbar button; on a window too narrow for it, from the "⋯" menu (which this opens). Waits for buttons that
+ * appear later (Kubernetes once a cluster is found, the user menu after signing in).
+ */
 export async function topbarButton(page: Page, label: string): Promise<Locator> {
-  await expect(page.locator(".topbar")).toBeVisible();
-  const inBar = page.locator(".topbar button", { hasText: label });
-  if (await inBar.count()) return inBar.first();
-  await page.locator(".topbar .tb-more").click();
-  return page.locator(".topbar-sheet button", { hasText: label }).first();
+  const inBar = page.locator(".topbar").getByRole("button", { name: label }); // its text or aria-label (icon buttons)
+  const more = page.locator(".topbar .tb-more");
+  let found: Locator | null = null;
+  await expect(async () => {
+    if (await inBar.count()) { found = inBar.first(); return; }
+    if (!(await more.count())) throw new Error(`no topbar button "${label}" yet`);
+    await more.click();
+    const inMenu = page.locator(".topbar-sheet").getByRole("button", { name: label });
+    if (await inMenu.count()) { found = inMenu.first(); return; }
+    await page.keyboard.press("Escape");
+    throw new Error(`no topbar button "${label}" in the menu yet`);
+  }).toPass({ timeout: 15_000 });
+  return found!;
 }
