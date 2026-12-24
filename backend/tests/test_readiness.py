@@ -20,7 +20,8 @@ def test_ready(desktop):  # noqa: F811
     assert body["status"] == "ready" and body["version"]
     assert body["checks"]["storage"]["ok"] and body["checks"]["storage"]["free_mb"] >= 0
     assert "security_db" not in body["checks"]["storage"]  # desktop mode has none
-    assert body["checks"]["scheduler"] == {"ok": True, "last_beat_s": 0}
+    sched = body["checks"]["scheduler"]
+    assert sched["ok"] is True and 0 <= sched["last_beat_s"] < 60  # just started (a busy machine: a second or two)
     assert desktop.get("/api/health").json()["status"] == "ok"  # liveness unchanged
 
 
@@ -53,7 +54,8 @@ def test_scheduler_stopped_or_stuck(desktop, monkeypatch):  # noqa: F811
     s.beat = time.time() - 700  # a tick that has hung for more than 10 minutes
     r = desktop.get("/api/health/ready")
     assert r.status_code == 503
-    assert r.json()["checks"]["scheduler"] == {"ok": False, "reason": "no sign of life", "last_beat_s": 700}
+    stuck = r.json()["checks"]["scheduler"]
+    assert stuck["ok"] is False and stuck["reason"] == "no sign of life" and 700 <= stuck["last_beat_s"] < 760
     monkeypatch.setenv("FBADMIN_READY_SCHEDULER_STALE", "3600")
     assert desktop.get("/api/health/ready").status_code == 200
     s.stop()
