@@ -136,21 +136,27 @@ export async function shot(page: Page, name: string, opts: { keepScroll?: boolea
 }
 
 /**
- * A topbar button; on a window too narrow for it, from the "⋯" menu (which this opens). Waits for buttons that
- * appear later (Kubernetes once a cluster is found, the user menu after signing in).
+ * Click a topbar button: in the bar, or on a window too narrow for it in the "⋯" menu. Retries while the bar
+ * settles (buttons that appear later, such as the user menu after a reload or Kubernetes once a cluster is found,
+ * can push others into the menu between finding a button and clicking it). Finds buttons by accessible name, so
+ * icon-only buttons work too.
  */
-export async function topbarButton(page: Page, label: string): Promise<Locator> {
-  const inBar = page.locator(".topbar").getByRole("button", { name: label }); // its text or aria-label (icon buttons)
+export async function clickTopbarButton(page: Page, label: string): Promise<void> {
   const more = page.locator(".topbar .tb-more");
-  let found: Locator | null = null;
   await expect(async () => {
-    if (await inBar.count()) { found = inBar.first(); return; }
+    const inBar = page.locator(".topbar").getByRole("button", { name: label }).first();
+    if (await inBar.count()) {
+      await inBar.click({ timeout: 2_000 });
+      return;
+    }
     if (!(await more.count())) throw new Error(`no topbar button "${label}" yet`);
-    await more.click();
-    const inMenu = page.locator(".topbar-sheet").getByRole("button", { name: label });
-    if (await inMenu.count()) { found = inMenu.first(); return; }
+    await more.click({ timeout: 2_000 });
+    const inMenu = page.locator(".topbar-sheet").getByRole("button", { name: label }).first();
+    if (await inMenu.count()) {
+      await inMenu.click({ timeout: 2_000 });
+      return;
+    }
     await page.keyboard.press("Escape");
     throw new Error(`no topbar button "${label}" in the menu yet`);
-  }).toPass({ timeout: 15_000 });
-  return found!;
+  }).toPass({ timeout: 20_000 });
 }

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createTestDatabase, dropTestDatabase, expand, FB, field, setEditor, topbarButton, treeRow } from "./fixtures";
+import { createTestDatabase, dropTestDatabase, expand, FB, field, setEditor, clickTopbarButton, treeRow } from "./fixtures";
 
 // One fbadmin instance, one database: the steps build on each other (register -> browse -> ...).
 test.describe.configure({ mode: "serial" });
@@ -47,7 +47,7 @@ test("starts empty and makes no update-check request unless opted in", async () 
 });
 
 test("registers a server with its first database", async () => {
-  await (await topbarButton(page, "Add server")).click();
+  await clickTopbarButton(page, "Add server");
   const dlg = page.locator(".modal");
   await expect(dlg.locator(".modal-head")).toHaveText("Register server");
   await field(dlg, "Name").fill(SERVER);
@@ -189,7 +189,7 @@ test("the About dialog opts in to the update check", async () => {
     json: { current: "0.0.1", enabled: true, latest: "99.0.0", url: "https://github.com/mariuz/fbadmin/releases",
             published_at: null, update_available: true, error: null },
   }));
-  await (await topbarButton(page, "About")).click();
+  await clickTopbarButton(page, "About");
   const dlg = page.locator(".modal", { hasText: "About fbadmin" });
   await expect(dlg).toContainText("no telemetry");
   await dlg.locator("label.check input").check();

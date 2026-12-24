@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { FB, topbarButton } from "./fixtures";
+import { FB, clickTopbarButton } from "./fixtures";
 
 /**
  * Milestone 2.0 multi-server overview: a reachable server with a database, an unreachable
@@ -56,7 +56,7 @@ async function audit(what: string) {
 }
 
 test("one page with every server and database", async () => {
-  await (await topbarButton(page, "Overview")).click();
+  await clickTopbarButton(page, "Overview");
   await expect(pane().locator(".ov")).toBeVisible();
   const ok = card(OK);
   await expect(ok.locator(".ov-head .ov-badge")).toHaveText(/OK/);

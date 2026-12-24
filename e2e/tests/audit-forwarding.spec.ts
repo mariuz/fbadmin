@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, request as pwRequest, test, type Page } from "@playwright/test";
-import { shot, topbarButton } from "./fixtures";
+import { shot, clickTopbarButton } from "./fixtures";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -62,7 +62,7 @@ async function audit(what: string) {
 }
 
 test("a webhook destination receives the audit log", async () => {
-  await (await topbarButton(page, "Security")).click();
+  await clickTopbarButton(page, "Security");
   await page.locator(".user-menu-pop button", { hasText: "Audit log" }).click();
   await pane().getByRole("button", { name: "Forwarding…" }).click();
   await pane().getByRole("button", { name: "Add a destination" }).click();

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { topbarButton } from "./fixtures";
+import { clickTopbarButton } from "./fixtures";
 
 /**
  * Issue #4: tabs opened on their own (not inside the maintenance tab) must scroll, so long forms stay reachable.
@@ -9,7 +9,7 @@ test.use({ viewport: { width: 1920, height: 520 } });
 
 test("the New schedule form scrolls to its Save button", async ({ page }) => {
   await page.goto("/");
-  await (await topbarButton(page, "Schedules")).click();
+  await clickTopbarButton(page, "Schedules");
   const pane = page.locator(".tab-pane:not(.hidden)");
   await pane.locator("button", { hasText: "New schedule" }).click();
   const save = pane.locator("button.btn.primary", { hasText: "Save" });
@@ -28,7 +28,7 @@ test("the New schedule form scrolls to its Save button", async ({ page }) => {
 test("other feature tabs scroll too", async ({ page }) => {
   await page.goto("/");
   for (const label of ["Alerts", "Library", "Overview"]) {
-    await (await topbarButton(page, label)).click();
+    await clickTopbarButton(page, label);
     // the new tab becomes active a moment after the click: measure once its pane is the visible one
     await expect.poll(() => page.evaluate(() => {
       const el = document.querySelector(".tab-pane.feature:not(.hidden) > *");

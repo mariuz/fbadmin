@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { expand, FB, setEditor, shot, topbarButton, treeRow } from "./fixtures";
+import { expand, FB, setEditor, shot, clickTopbarButton, treeRow } from "./fixtures";
 
 /**
  * Roadmap 2.3: SQL notebooks. A notebook is created from a database's context menu; a SQL cell runs through a
@@ -119,7 +119,7 @@ test("write, run, chart, note and reopen a notebook", async () => {
 
   // after a reload, reopen it from the Notebooks list: results and chart were saved
   await page.reload();
-  await (await topbarButton(page, "Library")).click();
+  await clickTopbarButton(page, "Library");
   await pane().getByRole("button", { name: "📓 Notebooks" }).click();
   const list = pane().getByRole("region", { name: "Notebooks" });
   await expect(list).toContainText("Sales by region");

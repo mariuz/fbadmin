@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { FB, topbarButton } from "./fixtures";
+import { FB, clickTopbarButton } from "./fixtures";
 
 /**
  * Roadmap 2.5: weekly digest per database. A "Digest" schedule with its period and channels; Run now records the
@@ -31,7 +31,7 @@ test.afterAll(async ({ request }) => {
 const pane = () => page.locator(".tab-pane:not(.hidden)");
 
 test("a digest schedule", async () => {
-  await (await topbarButton(page, "Schedules")).click();
+  await clickTopbarButton(page, "Schedules");
   await pane().locator("button", { hasText: "New schedule" }).click();
   await pane().getByLabel("Name", { exact: true }).fill("Weekly shop digest");
   await pane().locator("select", { has: page.locator('option[value="digest"]') }).selectOption("digest");

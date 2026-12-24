@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { topbarButton } from "./fixtures";
+import { clickTopbarButton } from "./fixtures";
 
 /**
  * Roadmap 2.2: the Kubernetes page (FirebirdClusters of the cloudnative-firebird operator). The
@@ -80,7 +80,7 @@ async function audit(what: string) {
 }
 
 test("clusters, instances, backups, events; accessible in every theme", async () => {
-  await (await topbarButton(page, "Kubernetes")).click();
+  await clickTopbarButton(page, "Kubernetes");
   // the extra topbar button must not push the bar's last buttons out of the window
   const bar = await page.locator(".topbar").evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
   expect(bar.scroll, "topbar overflows").toBeLessThanOrEqual(bar.client);

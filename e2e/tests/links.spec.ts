@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { expand, FB, setEditor, topbarButton, treeRow } from "./fixtures";
+import { expand, FB, setEditor, clickTopbarButton, treeRow } from "./fixtures";
 
 /**
  * Roadmap 2.3: shareable links. A table's link is copied from the tree and opened in a fresh page; a Query
@@ -102,7 +102,7 @@ test("share a result as a snapshot", async () => {
 });
 
 test("the links list; a revoked link is refused", async () => {
-  await (await topbarButton(page, "Library")).click();
+  await clickTopbarButton(page, "Library");
   await pane().getByRole("button", { name: "🔗 Links" }).click();
   const list = pane().getByRole("region", { name: "Shared links" });
   await expect(list.locator("tbody tr")).toHaveCount(2);

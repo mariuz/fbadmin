@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { topbarButton } from "./fixtures";
+import { clickTopbarButton } from "./fixtures";
 
 /** The UI follows the language preference (and the browser language by default). */
 test("switches the UI language", async ({ browser }) => {
@@ -13,7 +13,9 @@ test("switches the UI language", async ({ browser }) => {
     await page.addInitScript((l) => localStorage.setItem("fbadmin.prefs", JSON.stringify({ language: l })), lang);
     await page.goto("/");
     await expect(page.locator(".topbar")).toContainText(queryTool);
-    await expect(await topbarButton(page, addServer)).toBeVisible(); // in the bar, or in "⋯" with longer labels
+    await clickTopbarButton(page, addServer); // in the bar, or in "⋯" with longer labels: it opens the dialog
+    await expect(page.locator(".modal")).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(page.locator("html")).toHaveAttribute("lang", lang);
     await ctx.close();
   }

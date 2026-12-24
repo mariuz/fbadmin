@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { FB, shot, topbarButton } from "./fixtures";
+import { FB, shot, clickTopbarButton } from "./fixtures";
 
 /**
  * Roadmap 2.2: schema drift detection. A schema_drift schedule compares a database with its schema
@@ -79,7 +79,7 @@ async function saveAndRun(name: string) {
 }
 
 test("drift against the schema history: report, both DDL versions and the script", async () => {
-  await (await topbarButton(page, "Schedules")).click();
+  await clickTopbarButton(page, "Schedules");
   await newDriftSchedule("prod drift");
   await expect(pane().getByLabel("Branch, tag or commit")).toBeVisible();
   await audit("drift schedule form");
