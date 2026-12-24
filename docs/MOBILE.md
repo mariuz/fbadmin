@@ -7,7 +7,7 @@ desk. Nothing needs installing or switching on: the layout adapts to the screen 
 |---|---|
 | Phone (narrower than 640 px) | The Object Explorer is a drawer, the toolbar buttons are in a **⋯** menu, one panel at a time, dialogs fill the screen. |
 | Tablet (640–1023 px, and touch screens up to 1366 px such as an iPad in landscape) | The desktop layout with a collapsible Object Explorer and the **⋯** menu. |
-| Desktop (1024 px and wider, with a mouse) | Unchanged. |
+| Desktop (1024 px and wider, with a mouse) | Unchanged; on a window too narrow for every toolbar button, the least used (About, Library, Schedules, Add server, ...) move into the **⋯** menu, while the Query Tool, View data, the user menu, Processes and the inbox stay in the bar. |
 
 ![The overview on a phone](screenshots/mobile-overview.png){ width="240" }
 ![The Object Explorer drawer](screenshots/mobile-drawer.png){ width="240" }

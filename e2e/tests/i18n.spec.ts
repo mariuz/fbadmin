@@ -7,7 +7,8 @@ test("switches the UI language", async ({ browser }) => {
     ["ro", "Adăugare server", "Query Tool"],
     ["ru", "Добавить сервер", "Редактор запросов"],
   ]) {
-    const ctx = await browser.newContext();
+    // wide enough that no topbar button has moved into the "⋯" menu, even with longer labels
+    const ctx = await browser.newContext({ viewport: { width: 1920, height: 900 } });
     const page = await ctx.newPage();
     await page.addInitScript((l) => localStorage.setItem("fbadmin.prefs", JSON.stringify({ language: l })), lang);
     await page.goto("/");

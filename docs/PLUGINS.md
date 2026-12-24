@@ -53,7 +53,7 @@ The SDK (`window.fbadmin`) provides:
 |---|---|
 | `registry.registerTabKind(kind, {render, icon?, same?})` | Workspace tab types, opened with `app.openTab({kind, ...})`. |
 | `registry.registerMenu((app, selection) => items)` | Context-menu items in the Object Explorer. |
-| `registry.registerTopbar({id, render(app)})` | Buttons in the top bar. |
+| `registry.registerTopbar({id, render(app), priority?})` | Buttons in the top bar. On a narrow window the buttons with the lowest `priority` (default 30; the Query Tool has 100, Add server 40) move into the **⋯** menu first. |
 | `registry.registerObjectTab({id, title, applies(sel), render(sel, detail)})` | Extra tabs next to Properties / SQL / Dependencies. |
 | `registry.registerDashboardSection({id, render(sel)})` | Sections on the database dashboard. |
 | `registry.registerTreeNodes({parent: "database", build(serverId, dbId)})` | Extra nodes in the tree under a database. |

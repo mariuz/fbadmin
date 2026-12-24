@@ -62,7 +62,8 @@ export function applyMenuFilters(app: AppApi, sel: Selection, items: MenuItem[])
 }
 
 // --- top bar buttons ------------------------------------------------------------
-export type TopbarItem = { id: string; render: (app: AppApi) => ReactNode };
+/** priority: on narrower windows the buttons with the lowest priority move into the "⋯" menu first (default 30). */
+export type TopbarItem = { id: string; render: (app: AppApi) => ReactNode; priority?: number };
 const topbarItems: TopbarItem[] = [];
 export function registerTopbar(item: TopbarItem) {
   topbarItems.push(item);

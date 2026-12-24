@@ -4,7 +4,8 @@ import { expect, test } from "@playwright/test";
  * Issue #4: tabs opened on their own (not inside the maintenance tab) must scroll, so long forms stay reachable.
  * A short window makes the New schedule form taller than the pane.
  */
-test.use({ viewport: { width: 1280, height: 520 } });
+// wide enough for every topbar button (narrower windows move some into the "⋯" menu)
+test.use({ viewport: { width: 1800, height: 520 } });
 
 test("the New schedule form scrolls to its Save button", async ({ page }) => {
   await page.goto("/");

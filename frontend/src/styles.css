@@ -54,6 +54,10 @@ code, pre, .mono { font-family: var(--mono); font-size: 12px; }
 .topbar .tb { background: transparent; border: 0; color: var(--header-text); padding: 6px 10px; border-radius: var(--radius); cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
 .topbar .tb:hover { background: rgba(255,255,255,.1); }
 .topbar .spacer { flex: 1; }
+/* desktop: the buttons that fit (features/mobile/fitTopbar.tsx); the rest is in the "⋯" menu */
+.topbar-fit { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; }
+.topbar-fit > .fit-item { flex: none; white-space: nowrap; }
+@media (max-width: 1599.98px) { .brand small { display: none; } .brand { margin-right: 6px; } }
 .badge { background: var(--accent-2); color: var(--on-accent); border-radius: 10px; padding: 0 6px; font-size: 11px; }
 
 .main { flex: 1; display: flex; min-height: 0; }

@@ -21,6 +21,7 @@ import { ImportButton } from "./features/import-connections";
 import { Flame, IconActivity, IconMoon, IconPlus, IconRefresh, IconSun, IconTable, IconTerminal, IconX } from "./components/Icons";
 import { currentLayout, useLayout } from "./features/mobile/responsive";
 import { TopbarOverflow, useNavDrawer } from "./features/mobile/Shell";
+import { FitTopbar, TOPBAR_PRIORITY } from "./features/mobile/fitTopbar";
 
 const FIXED_TABS = [
   { id: "dashboard", title: N_("Dashboard") },
@@ -344,16 +345,15 @@ export default function App() {
           )}
           <div className="brand"><Flame /> fbadmin <small>{t("Firebird administration")}</small></div>
           {!compact ? (
-            <>
-              {addServerBtn}
-              {queryToolBtn}
-              {viewDataBtn}
-              {getTopbarItems().map((it) => <span key={it.id}>{it.render(app)}</span>)}
-              <span className="spacer" />
-              {processesBtn}
-              {prefsBtn(false)}
-              {themeBtn(false)}
-            </>
+            <FitTopbar items={[
+              { id: "add-server", bar: addServerBtn, priority: 40 },
+              { id: "query-tool", bar: queryToolBtn, priority: 100 },
+              { id: "view-data", bar: viewDataBtn, priority: 90 },
+              ...getTopbarItems().map((it) => ({ id: it.id, bar: it.render(app), priority: it.priority ?? TOPBAR_PRIORITY[it.id] ?? 30 })),
+              { id: "processes", bar: processesBtn, priority: 88, end: true, badge: runningJobs > 0 ? <span className="badge">{runningJobs}</span> : undefined },
+              { id: "preferences", bar: prefsBtn(false), menu: prefsBtn(true), priority: 60, end: true },
+              { id: "theme", bar: themeBtn(false), menu: themeBtn(true), priority: 50, end: true },
+            ]} />
           ) : (
             <>
               {/* the overview stays in the bar; on tablets the Query Tool too */}
