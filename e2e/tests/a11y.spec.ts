@@ -23,7 +23,8 @@ test.beforeAll(async ({ browser, request }) => {
   expect(db.status(), await db.text()).toBe(201);
   dbId = (await db.json()).id;
   await request.post(`/api/servers/${serverId}/databases/${dbId}/execute`, { data: { sql: SCHEMA } });
-  page = await (await browser.newContext()).newPage(); // AxeBuilder needs a page from an explicit context
+  // AxeBuilder needs a page from an explicit context; wide enough that Add server (the dialog opener) is in the bar
+  page = await (await browser.newContext({ viewport: { width: 1920, height: 900 } })).newPage();
   await page.goto("/");
 });
 

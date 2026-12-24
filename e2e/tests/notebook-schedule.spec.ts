@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { createServer, type Server } from "node:http";
-import { FB, expand, treeRow } from "./fixtures";
+import { expand, FB, topbarButton, treeRow } from "./fixtures";
 
 /**
  * Roadmap 2.4: scheduled notebooks. A notebook is scheduled from its Schedule… dialog with a webhook channel,
@@ -117,7 +117,7 @@ test("schedule a notebook, run it, receive the report", async () => {
   await page.keyboard.press("Escape");
 
   // the Schedules tab lists it with its result
-  await page.locator(".topbar button", { hasText: "Schedules" }).click();
+  await (await topbarButton(page, "Schedules")).click();
   const row = pane().locator("tr", { hasText: "Stuck orders report" }).first();  // the schedule (its run is in the history below)
   await expect(row).toContainText("notebook");
   await row.click();

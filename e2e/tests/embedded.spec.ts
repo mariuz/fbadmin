@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expand, field, setEditor, treeRow } from "./fixtures";
+import { expand, field, setEditor, topbarButton, treeRow } from "./fixtures";
 
 /**
  * Local databases through the embedded engine (features/embedded). Runs only when the fbadmin
@@ -14,7 +14,7 @@ test("creates a local database file and queries it without a server", async ({ p
   const path = join(mkdtempSync(join(tmpdir(), "fbadmin-e2e-local-")), "notes.fdb");
 
   await page.goto("/");
-  await page.locator(".topbar button", { hasText: "Local database" }).click();
+  await (await topbarButton(page, "Local database")).click();
   const dlg = page.locator(".modal");
   await expect(dlg.locator(".modal-head")).toHaveText("Create local database");
   await field(dlg, "Database file").locator("input").fill(path);

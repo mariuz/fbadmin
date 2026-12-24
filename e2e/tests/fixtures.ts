@@ -134,3 +134,12 @@ export async function shot(page: Page, name: string, opts: { keepScroll?: boolea
   });
   if (size) await page.setViewportSize(size);
 }
+
+/** A topbar button; on a window too narrow for it, from the "⋯" menu (which this opens). */
+export async function topbarButton(page: Page, label: string): Promise<Locator> {
+  await expect(page.locator(".topbar")).toBeVisible();
+  const inBar = page.locator(".topbar button", { hasText: label });
+  if (await inBar.count()) return inBar.first();
+  await page.locator(".topbar .tb-more").click();
+  return page.locator(".topbar-sheet button", { hasText: label }).first();
+}

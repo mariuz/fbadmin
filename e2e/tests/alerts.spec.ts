@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { createServer, type Server } from "node:http";
-import { FB } from "./fixtures";
+import { FB, topbarButton } from "./fixtures";
 
 /**
  * Milestone 1.1 UI: alert channels and rules (a test message is delivered to a local webhook
@@ -51,7 +51,7 @@ async function audit(what: string) {
 }
 
 test("alert channel: create, send a test message to a webhook", async () => {
-  await page.locator(".topbar button", { hasText: "Alerts" }).click();
+  await (await topbarButton(page, "Alerts")).click();
   await expect(pane()).toContainText("Alert channels");
   await pane().locator("button", { hasText: "New channel" }).click();
   await pane().getByLabel("Name", { exact: true }).fill("ops hook");
@@ -90,7 +90,7 @@ test("alert rule: condition rule needs a database and shows its state after a ch
 });
 
 test("backup storage tab and schedule options", async () => {
-  await page.locator(".topbar button", { hasText: "Schedules" }).click();
+  await (await topbarButton(page, "Schedules")).click();
   await pane().locator("button", { hasText: "Backup storage" }).click();
   await expect(pane()).toContainText("No storage targets yet.");
   await pane().locator("button", { hasText: "New target" }).click();

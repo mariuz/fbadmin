@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { FB, shot } from "./fixtures";
+import { FB, shot, topbarButton } from "./fixtures";
 
 /**
  * Roadmap 2.2: backup encryption and restore drills. A backup key is created (and shown once), an encrypted
@@ -71,7 +71,7 @@ async function saveAndRun(name: string) {
 }
 
 test("backup key, encrypted backup schedule", async () => {
-  await page.locator(".topbar button", { hasText: "Schedules" }).click();
+  await (await topbarButton(page, "Schedules")).click();
   const keys = pane().locator(".mt-section", { hasText: "Backup encryption" });
   await keys.getByRole("button", { name: "Create a backup key" }).click();
   const shown = keys.locator(".key-shown");

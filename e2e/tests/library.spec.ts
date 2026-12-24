@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { expand, FB, SCHEMA, setEditor, treeRow } from "./fixtures";
+import { expand, FB, SCHEMA, setEditor, topbarButton, treeRow } from "./fixtures";
 
 /**
  * Milestone 2.0 query library: browser snippets are imported on first use, "Save to library" from the
@@ -54,7 +54,7 @@ async function audit(what: string) {
 }
 
 test("browser snippets are imported into the library on first use", async () => {
-  await page.locator(".topbar button", { hasText: "Library" }).click();
+  await (await topbarButton(page, "Library")).click();
   const lib = pane().locator(".lib");
   await expect(lib.locator(".lib-item", { hasText: "Legacy snippet" })).toBeVisible();
   await expect(lib.locator(".lib-nav")).toContainText("Snippets");
@@ -86,7 +86,7 @@ test("save the Query Tool's editor to the library", async () => {
 });
 
 test("find it in the library and run it on its database", async () => {
-  await page.locator(".topbar button", { hasText: "Library" }).click();
+  await (await topbarButton(page, "Library")).click();
   const lib = pane().locator(".lib");
   await lib.getByLabel("Search the library").fill("city = :city");
   await expect(lib.locator(".lib-item")).toHaveCount(1);
@@ -118,7 +118,7 @@ test("find it in the library and run it on its database", async () => {
 });
 
 test("edit keeps revisions; an older one can be viewed and restored", async () => {
-  await page.locator(".topbar button", { hasText: "Library" }).click();
+  await (await topbarButton(page, "Library")).click();
   const lib = pane().locator(".lib");
   await lib.locator(".lib-item", { hasText: "Customers in a city" }).click();
   const detail = lib.locator(".lib-detail");
