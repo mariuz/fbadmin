@@ -112,11 +112,22 @@ class ServerStore:
             except KeyError:
                 raise KeyError(f"Unknown server {server_id!r}") from None
 
+    def _plain_password(self, srv: ServerEntry) -> str | None:
+        """The entry's password as typed (EncryptedServerStore decrypts an ``fbenc:`` token)."""
+        return srv.password
+
+    def _unsaved_to_session(self, srv: ServerEntry, password: str | None) -> None:
+        """A password that is not to be saved lives only for this session, never in the entry (issue #21): the entry
+        would keep it usable after Disconnect, and report it as saved, until fbadmin restarts."""
+        if not srv.save_password:
+            if password:
+                self._session_passwords[srv.id] = password
+            srv.password = None
+
     def add(self, srv: ServerEntry) -> ServerEntry:
         with self._lock:
+            self._unsaved_to_session(srv, srv.password)
             self._servers[srv.id] = srv
-            if srv.password and not srv.save_password:
-                self._session_passwords[srv.id] = srv.password
             self._save()
             return srv
 
@@ -131,6 +142,8 @@ class ServerStore:
                 if k in data and k not in ("id", "databases"):
                     data[k] = v
             new = ServerEntry(**data)
+            # unchecking "Save password" keeps the password for this session only, until Disconnect
+            self._unsaved_to_session(new, changes.get("password") or self._plain_password(srv))
             if new.ssh is None:
                 new.ssh_secret = None
             elif old_ssh is not None and (new.ssh.host, new.ssh.port) != (old_ssh.host, old_ssh.port) \

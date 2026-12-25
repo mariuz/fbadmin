@@ -190,6 +190,9 @@ class EncryptedServerStore(ServerStore):
             return None
 
     # --- overrides -----------------------------------------------------
+    def _plain_password(self, srv: ServerEntry) -> str | None:
+        return self._reveal(srv.password, srv.id)  # None while locked: nothing usable to keep
+
     def add(self, srv: ServerEntry) -> ServerEntry:
         self._check_can_save(srv.password, srv.save_password)
         self._check_can_save(srv.ssh_secret, True)
@@ -237,8 +240,10 @@ class EncryptedServerStore(ServerStore):
     def set_shared_password(self, server_id: str, password: str | None, save: bool) -> None:
         with self._lock:
             if not password:
-                if not save:
-                    self.shared_passwords.pop(server_id, None)
+                if not save:  # no longer saved: usable this session only, until Disconnect (issue #21)
+                    old = self._reveal(self.shared_passwords.pop(server_id, None), "shared:" + server_id)
+                    if old:
+                        self._shared_session.setdefault(server_id, old)
                     self._save()
                 return
             if save:
@@ -253,6 +258,10 @@ class EncryptedServerStore(ServerStore):
     def remember_shared_password(self, server_id: str, password: str) -> None:
         with self._lock:
             self._shared_session[server_id] = password
+
+    def forget_shared_password(self, server_id: str) -> None:
+        with self._lock:
+            self._shared_session.pop(server_id, None)
 
 
 # ---------------------------------------------------------------- server mode
@@ -406,6 +415,15 @@ class UserScopedStore:
         else:
             self.shared.get(server_id)
             self.user_store().remember_shared_password(server_id, password)
+
+    def forget_password(self, server_id: str) -> None:
+        """Disconnect: forget this user's password typed this session; a saved one stays."""
+        own = self._own(server_id)
+        if own:
+            own.forget_password(server_id)
+        else:
+            self.shared.get(server_id)
+            self.user_store().forget_shared_password(server_id)
 
     # --- databases -----------------------------------------------------
     def _db_target(self, server_id: str) -> ServerStore:

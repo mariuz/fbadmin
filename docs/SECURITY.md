@@ -175,6 +175,8 @@ to localhost. Make sure clients cannot reach fbadmin directly.
 * requests from the UI that need it are refused (HTTP 409, `disconnected`) instead of reconnecting silently,
   and the UI shows a Connect dialog: it asks for the password unless the password is saved;
 * disconnecting a server forgets a password typed for this session (a saved password stays saved).
+  Unchecking **Save password** removes the saved password at once; it stays usable for the current
+  session only, so the next **Connect** after **Disconnect** asks for it ([#21](https://github.com/mariuz/fbadmin/issues/21)).
 
 fbadmin starts with every server disconnected (except the embedded engine's *Local databases*, which has no
 credentials). When the last fbadmin browser tab is closed, everything is
