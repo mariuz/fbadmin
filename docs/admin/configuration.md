@@ -42,6 +42,8 @@ fbadmin-desktop [--port PORT] [--browser] [--log-level LEVEL]
 | `FBADMIN_MAX_REQUEST_BYTES` | `33554432` (32 MiB) | Maximum request body; larger requests get HTTP 413. `0` = unlimited. Uploads streamed to disk (restore from an upload, data import files) are exempt |
 | `FBADMIN_MAX_REQUEST_SIZE` | `16777216` (16 MiB) | Server mode only: maximum body of API requests, checked by the security layer (see [Security](../SECURITY.md)). Uploads streamed to disk are exempt |
 | `FBADMIN_MAX_UPLOAD_BYTES` | `0` (no limit) | Maximum size of a restore upload or a data import file. Without a limit, the free space in the data directory bounds them |
+| `FBADMIN_UPLOAD_CHUNK_BYTES` | `8388608` (8 MiB) | Size of the chunks a restore upload is sent in (at least 64 KiB): keep it below the request body limit of a proxy in front of fbadmin |
+| `FBADMIN_UPLOAD_RESUME_HOURS` | `24` | An unfinished restore upload is deleted after this many hours without a new chunk |
 | `FBADMIN_UPLOAD_FREE_MARGIN` | `268435456` (256 MiB) | Free space to keep in the data directory: an upload that would leave less is refused before it starts (HTTP 507), and stopped if the disk fills while it runs |
 | `FBADMIN_DISCONNECT_ON_CLOSE` | `15` | Seconds after the last fbadmin browser tab closed before everything is disconnected (a reload comes back in time); `0` turns it off |
 | `FBADMIN_TAB_TIMEOUT` | `600` | Seconds without a heartbeat (sent every minute) after which a browser tab counts as gone (a crashed browser); when it was the last tab, everything is disconnected. `0` turns it off |

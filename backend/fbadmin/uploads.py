@@ -18,7 +18,7 @@ import re
 import shutil
 from pathlib import Path
 
-STREAMED = re.compile(r"^/api/(servers/[^/]+/maintenance/restore/upload|schema/uploads)$")
+STREAMED = re.compile(r"^/api/(servers/[^/]+/maintenance/restore/upload|schema/uploads|uploads/[^/]+)$")
 
 
 def _int_env(name: str, default: int) -> int:

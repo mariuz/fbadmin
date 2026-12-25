@@ -173,8 +173,10 @@ def backup_job(server_id: str, db_id: str, body: BackupIn):
 
 # ==================================================================== restore
 class RestoreIn(BaseModel):
-    source: str = "server"  # server (path on the Firebird server) | archive (fbadmin archive path)
+    # server (path on the Firebird server) | archive (fbadmin archive path) | upload (a complete resumable upload id)
+    source: str = "server"
     backup_file: str
+    keep: bool = False  # upload: keep the file in the fbadmin archive (folder "uploads")
     database_path: str
     register_as: str | None = None
     options: ops.RestoreOptions = Field(default_factory=ops.RestoreOptions)
@@ -213,6 +215,19 @@ def _restore_job(server_id: str, description: str, local: Path | None, server_fi
 
 @router.post("/maintenance/restore", status_code=202)
 def restore_job(server_id: str, body: RestoreIn):
+    if body.source == "upload":  # roadmap 2.7: a backup sent in chunks (api/resumable_uploads.py)
+        from . import resumable_uploads
+
+        get_state().store.get(server_id)
+        dest = archive.new_path("uploads", "upload") if body.keep else \
+            settings.data_dir / "uploads" / f"{uuid.uuid4().hex}.fbk"
+        name = resumable_uploads.take(body.backup_file, dest)
+        if body.keep:  # named after the uploaded file, as with the single-request upload
+            named = archive.new_path("uploads", Path(name).stem)
+            dest.rename(named)
+            dest = named
+        return _restore_job(server_id, f"Restore upload {name}", dest, None, body.database_path, body.options,
+                            body.register_as, cleanup=not body.keep)
     if body.source == "archive":
         local = archive.resolve(body.backup_file)
         return _restore_job(server_id, f"Restore {local.name}", local, None, body.database_path, body.options,

@@ -3,7 +3,8 @@ import { errMsg, keys, useApp } from "../../context";
 import { t } from "../../i18n";
 import type { Job } from "../../types";
 import { IconDownload, IconRefresh, IconTrash, IconUpload } from "../../components/Icons";
-import { browserDownload, fmtBytes, fmtTime, mapi, uploadRestore, type ArchiveItem } from "./api";
+import { browserDownload, fmtBytes, fmtTime, mapi, type ArchiveItem } from "./api";
+import { discardUpload, findUnfinished, resumableUpload, type UploadState, type UploadStatus } from "./resumable";
 import { request } from "../../api";
 import {
   BackupOptionsForm, JobLog, RestoreOptionsForm, Section, backupPayload, defaultBackupOpts, defaultRestoreOpts,
@@ -61,7 +62,9 @@ export function RestorePanel(props: { serverId: string; defaultPath?: string; ar
   const [registerAs, setRegisterAs] = useState("");
   const [keep, setKeep] = useState(false);
   const [opts, setOpts] = useState(defaultRestoreOpts);
-  const [progress, setProgress] = useState<number | null>(null);
+  const [upload, setUpload] = useState<UploadStatus | null>(null);
+  const [unfinished, setUnfinished] = useState<UploadState | null>(null); // of the chosen file, from an earlier try
+  const stopper = useRef<AbortController | null>(null);
   const [job, setJob] = useState<Job | null>(null);
   const [archive, setArchive] = useState<ArchiveItem[]>([]);
   const [over, setOver] = useState(false);
@@ -69,6 +72,11 @@ export function RestorePanel(props: { serverId: string; defaultPath?: string; ar
   const { busy, error, run } = useBusy();
   useEffect(() => { if (props.archivePath) { setSource("archive"); setArchivePath(props.archivePath); } }, [props.archivePath]);
   useEffect(() => { mapi.archive(props.serverId).then(setArchive).catch(() => undefined); }, [props.serverId]);
+  useEffect(() => {
+    setUnfinished(null);
+    if (file) findUnfinished(file).then(setUnfinished).catch(() => undefined);
+  }, [file]);
+  useEffect(() => () => stopper.current?.abort(), []);
 
   const start = () => run(async () => {
     const o = restorePayload(opts);
@@ -84,9 +92,25 @@ export function RestorePanel(props: { serverId: string; defaultPath?: string; ar
       if (file.size + lim.margin_bytes > lim.free_bytes) {
         throw new Error(t("The file is {size} but fbadmin's data directory has {free} free: free some space, or copy the backup to the database server and use File on the server.", { size: fmtBytes(file.size), free: fmtBytes(lim.free_bytes) }));
       }
-      setProgress(0);
-      const j = await uploadRestore(props.serverId, file, { database_path: target, register_as: registerAs || null, keep, ...o as Record<string, any> }, setProgress);
-      setJob(j);
+      // in chunks: a dropped connection waits and continues (roadmap 2.7)
+      const stop = new AbortController();
+      stopper.current = stop;
+      let id: string;
+      try {
+        id = await resumableUpload(file, setUpload, stop.signal);
+      } catch (e) {
+        setUpload(null);
+        if (e instanceof DOMException && e.name === "AbortError") {
+          findUnfinished(file).then(setUnfinished).catch(() => undefined);
+          app.toast(t("Upload stopped: choose the same file again within a day to continue where it stopped"), "info");
+          return;
+        }
+        throw e;
+      } finally {
+        stopper.current = null;
+      }
+      setUnfinished(null);
+      setJob(await mapi.restoreJob(props.serverId, { source: "upload", backup_file: id, keep, database_path: target, register_as: registerAs || null, options: o }));
     } else if (source === "archive") {
       setJob(await mapi.restoreJob(props.serverId, { source: "archive", backup_file: archivePath, database_path: target, register_as: registerAs || null, options: o }));
     } else {
@@ -112,8 +136,20 @@ export function RestorePanel(props: { serverId: string; defaultPath?: string; ar
             <IconUpload /> {file ? <b>{file.name} · {fmtBytes(file.size)}</b> : t("Drop a .fbk here or click to choose")}
             <input ref={input} type="file" accept=".fbk,.gbk,.fbz,application/octet-stream" style={{ display: "none" }}
               onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-            {progress !== null && <div className="progress"><div style={{ width: `${Math.round(progress * 100)}%` }} /></div>}
+            {upload && <div className="progress"><div style={{ width: `${Math.round((upload.sent / Math.max(1, upload.total)) * 100)}%` }} /></div>}
           </div>
+          {upload && <><span /><div className="mt-row" role="status" style={{ fontSize: 12 }}>
+            {upload.phase === "waiting"
+              ? <span className="warn">{t("{reason}: trying again in {n} s ({sent} of {total} arrived)", { reason: upload.reason, n: String(Math.max(0, upload.retryIn)), sent: fmtBytes(upload.sent), total: fmtBytes(upload.total) })}</span>
+              : <span>{upload.resumedAt ? t("Continuing the upload: {sent} of {total}", { sent: fmtBytes(upload.sent), total: fmtBytes(upload.total) }) : t("Uploading: {sent} of {total}", { sent: fmtBytes(upload.sent), total: fmtBytes(upload.total) })}</span>}
+            <button className="btn small" onClick={() => stopper.current?.abort()}>{t("Stop upload")}</button>
+          </div></>}
+          {!upload && unfinished && file && <><span /><div className="mt-row" style={{ fontSize: 12 }}>
+            <span>{unfinished.complete
+              ? t("This file was uploaded already: the restore uses it without sending it again")
+              : t("An earlier upload of this file stopped at {sent} of {total}: it continues from there", { sent: fmtBytes(unfinished.offset), total: fmtBytes(unfinished.size) })}</span>
+            <button className="btn small" onClick={() => discardUpload(unfinished.id).then(() => setUnfinished(null)).catch((e) => app.toast(errMsg(e), "error"))}>{t("Start over")}</button>
+          </div></>}
           {file && <><span /><div className="muted" style={{ fontSize: 12 }}>{t("The restored database is usually larger than the backup ({size}): make sure the database server has room for it.", { size: fmtBytes(file.size) })}</div></>}
           <span />
           <label className="check"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> {t("Keep the uploaded file in the fbadmin archive")}</label>
@@ -142,7 +178,7 @@ export function RestorePanel(props: { serverId: string; defaultPath?: string; ar
         {error && <span className="err" style={{ whiteSpace: "pre-wrap" }}>{error}</span>}
       </div>
       <JobLog job={job} onDone={(j) => {
-        setProgress(null);
+        setUpload(null);
         if (j.status === "finished" && registerAs) {
           app.reloadServers();
           app.invalidate(keys.server(props.serverId));

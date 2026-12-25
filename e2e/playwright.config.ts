@@ -53,7 +53,8 @@ export default defineConfig({
         url: `${baseURL}/api/health`,
         reuseExistingServer: false,
         timeout: 60_000,
-        env: { FBADMIN_DATA_DIR: dataDir, FBADMIN_SECRET_KEY_FILE: keyFile, FBADMIN_DISCONNECT_ON_CLOSE: "0" }, // tests open and close many pages
+        env: { FBADMIN_DATA_DIR: dataDir, FBADMIN_SECRET_KEY_FILE: keyFile, FBADMIN_DISCONNECT_ON_CLOSE: "0",
+          FBADMIN_UPLOAD_CHUNK_BYTES: "65536" }, // tests open and close many pages; uploads in several chunks
         stdout: "pipe",
         stderr: "pipe",
       },

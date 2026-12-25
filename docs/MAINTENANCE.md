@@ -15,8 +15,36 @@ button in the top bar.
 | **Download .fbk** | `POST …/maintenance/backup/stream` starts gbak with `stdout` as the backup file and returns a one-time token; the browser then downloads `GET /api/servers/{sid}/maintenance/downloads/{token}`. Data is read with `isc_info_svc_to_eof` in 64 KB chunks and streamed — nothing is buffered in memory. Option errors are reported before the download starts. |
 | **Backup to fbadmin archive** | Same stream, written to `<data dir>/backups/manual/*.fbk` as a background job. |
 | **Backup to server file** | Classic gbak to a path on the Firebird server (verbose log in Processes). |
-| **Upload & restore** | The browser sends the file as the raw request body; the backend spools it to `<data dir>/uploads` in chunks and runs gbak with `stdin` as the backup file, answering `isc_info_svc_stdin` requests from the file. Tick *Keep* to store the upload in the archive. |
+| **Upload & restore** | The browser sends the file in chunks that survive a dropped connection (see [Resumable uploads](#resumable-uploads)) to `<data dir>/uploads`, then the backend runs gbak with `stdin` as the backup file, answering `isc_info_svc_stdin` requests from the file. Tick *Keep* to store the upload in the archive. |
 | **Restore from archive / server file** | Restore a stored backup, or a `.fbk` that already sits on the server. |
+
+### Resumable uploads
+
+A multi-GB backup over a VPN can lose its connection halfway. The browser therefore sends an uploaded
+backup in **chunks** (8 MiB, `FBADMIN_UPLOAD_CHUNK_BYTES`), and a dropped connection does not mean
+starting again:
+
+- **The connection drops** (the VPN reconnects, the laptop sleeps, the Wi-Fi changes). The dialog says
+  *The connection to the server was lost: trying again in N s*. It waits 1, 2, 4… up to 30 seconds
+  between tries, or tries at once when the browser reports the network is back. Then it asks the server
+  how much arrived and continues from that byte; the bytes of a chunk that only half arrived are kept.
+  A connection that stops moving without an error counts as dropped after a minute.
+- **Stop upload**, or a closed browser tab: the part already sent stays on the server. Choose the same
+  file again (same name, size and modification time) and the dialog says *An earlier upload of this file
+  stopped at … of …: it continues from there*. **Start over** discards it.
+- Unfinished uploads are deleted after **24 hours** without a new chunk (`FBADMIN_UPLOAD_RESUME_HOURS`).
+  They belong to the user who started them, count against the free space of the data directory, and a
+  user can have at most 10.
+- A behind-proxy setup with a request body limit (nginx's `client_max_body_size` is 1 MB by default)
+  works if the chunk size is below that limit: set `FBADMIN_UPLOAD_CHUNK_BYTES`.
+
+The API: `POST /api/uploads` with `{filename, size, fingerprint}` (the size is checked against
+`FBADMIN_MAX_UPLOAD_BYTES` and the free space before any byte is sent); `PUT /api/uploads/{id}?offset=N`
+with a chunk as the body (409 with the server's `offset` if N is not what the server has); `GET
+/api/uploads/{id}` for the offset; `GET /api/uploads?fingerprint=` for unfinished uploads of a file;
+`DELETE` to discard. A complete upload is restored once with `POST /api/servers/{sid}/maintenance/restore`
+and `{"source": "upload", "backup_file": "<id>", "keep": false, …}`. The one-request upload
+(`POST …/maintenance/restore/upload`) is still there for scripts.
 
 Backup options: metadata only, garbage collection, transportable, ignore checksums/limbo,
 **zip** (FB4+), **parallel workers** (FB5, `isc_spb_bkp_parallel_workers`), **skip data**

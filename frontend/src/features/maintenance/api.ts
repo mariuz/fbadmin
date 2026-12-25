@@ -1,5 +1,4 @@
-import { ApiError, request, type Body } from "../../api";
-import { t } from "../../i18n";
+import { request, type Body } from "../../api";
 import type { Job } from "../../types";
 
 const srv = (sid: string) => `/api/servers/${sid}`;
@@ -194,30 +193,6 @@ export function browserDownload(url: string, filename?: string) {
   document.body.appendChild(a);
   a.click();
   a.remove();
-}
-
-/** Upload a file as the raw request body (streamed by the browser) with progress. */
-export function uploadRestore(
-  sid: string, file: File, params: Record<string, string | number | boolean | null | undefined>,
-  onProgress: (fraction: number) => void,
-): Promise<Job> {
-  const q = new URLSearchParams();
-  for (const [k, v] of Object.entries(params)) if (v !== null && v !== undefined && v !== "" && v !== false) q.set(k, String(v));
-  q.set("filename", file.name);
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", `${srv(sid)}/maintenance/restore/upload?${q}`);
-    xhr.setRequestHeader("Content-Type", "application/octet-stream");
-    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
-    xhr.onload = () => {
-      let data: any = {};
-      try { data = JSON.parse(xhr.responseText); } catch { /* ignore */ }
-      if (xhr.status >= 200 && xhr.status < 300) resolve(data as Job);
-      else reject(new ApiError(xhr.status, typeof data.detail === "string" ? data.detail : xhr.statusText, data.code));
-    };
-    xhr.onerror = () => reject(new Error(t("Upload failed")));
-    xhr.send(file);
-  });
 }
 
 export function fmtBytes(n: number | null | undefined): string {
