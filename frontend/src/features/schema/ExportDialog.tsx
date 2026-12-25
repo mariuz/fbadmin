@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../../api";
 import { errMsg, useApp } from "../../context";
 import { Modal } from "../../components/Modal";
-import { postDownload, saveUrl, schemaApi } from "./api";
+import { serverExport, type ServerExportFormat } from "../result-export/api";
 import { t } from "../../i18n";
 
 export function ExportDialog(props: { serverId: string; dbId: string; table?: string }) {
@@ -29,19 +29,12 @@ export function ExportDialog(props: { serverId: string; dbId: string; table?: st
     setError(null);
     setBusy(true);
     try {
-      if (source === "table") {
-        if (!table) throw new Error(t("Choose a table"));
-        if (format === "sql" && tableName) {
-          await postDownload(`/api/servers/${props.serverId}/databases/${props.dbId}/schema/export`,
-            { table, format, table_name: tableName }, `${table}.sql`);
-        } else {
-          // a plain link: the browser streams the file to disk
-          saveUrl(schemaApi.exportUrl(props.serverId, props.dbId, table, format, delimiter, header));
-        }
-      } else {
-        await postDownload(`/api/servers/${props.serverId}/databases/${props.dbId}/schema/export`,
-          { sql, format, delimiter, header, table_name: tableName || undefined }, `query.${format}`);
-      }
+      if (source === "table" && !table) throw new Error(t("Choose a table"));
+      // the server streams the rows to a browser download as it fetches them (read-only transaction)
+      await serverExport(props.serverId, props.dbId, {
+        ...(source === "table" ? { table } : { sql }), format: format as ServerExportFormat, delimiter, header,
+        name: (format === "sql" && tableName) || (source === "table" ? table : "query"),
+      });
       close();
     } catch (e) {
       setError(errMsg(e));

@@ -584,8 +584,10 @@ _DB_RULES: list[tuple[str, re.Pattern[str], int, Any, str]] = [
     ("GET", re.compile(r"^/lint$"), READ, None, "whole"),
     ("PUT", re.compile(r"^/tag$"), ADMIN, None, ""),  # environment tag (production guard)  # schema lint names every object
     ("GET", re.compile(r"^/schema/export$"), READ, "q:table", "whole-if-missing"),
-    ("POST", re.compile(r"^/schema/export$"), READ, "b:table", "whole-if-missing"),
+    ("POST", re.compile(r"^/schema/export$"), READ, "b:table", "whole-if-missing+sql-if-given"),  # a query: checked
     ("POST", re.compile(r"^/schema/(?:import|generate)$"), WRITE, "b:table", "whole-if-missing"),
+    ("POST", re.compile(r"^/result-export$"), READ, "b:table", "sql-if-given"),  # read-only; statement checked
+    ("GET", re.compile(r"^/result-export/[^/]+$"), READ, None, ""),
     ("GET", re.compile(r"^/privileges"), READ, None, "whole"),
     ("POST", re.compile(r"^/(?:ddl|explain|statistics|search|completion|preview|params)$"), READ, None, ""),
     ("*", re.compile(r"^/event-monitor/post$"), WRITE, None, ""),
@@ -644,7 +646,8 @@ def request_needs(st, method: str, path: str, query: str, body: bytes) -> list[N
             mm = pat.match(rest)
             if not mm or not _method_ok(rule_method, method):
                 continue
-            need = Need(sid, dbid, level, whole_db=flags == "whole")
+            fl = set(flags.split("+"))
+            need = Need(sid, dbid, level, whole_db="whole" in fl)
             if isinstance(objref, int):
                 need.obj = mm.group(objref)
             elif isinstance(objref, str):
@@ -652,10 +655,12 @@ def request_needs(st, method: str, path: str, query: str, body: bytes) -> list[N
                 val = (parse_qs(query).get(key) or [None])[0] if src == "q" else _jbody(body).get(key)
                 if val:
                     need.obj = str(val)
-                elif flags == "whole-if-missing":
+                elif "whole-if-missing" in fl:
                     need.whole_db = True
             if flags == "sql":
                 need.sql = str(_jbody(body).get("sql") or "")
+            elif "sql-if-given" in fl and str(_jbody(body).get("sql") or "").strip():  # a query, else a table
+                need.sql = str(_jbody(body).get("sql"))
             if flags.startswith("filter:"):
                 need.filter = flags.split(":", 1)[1]
             return [need]

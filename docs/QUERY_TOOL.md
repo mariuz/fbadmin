@@ -136,6 +136,36 @@ by Load more and Fetch all; the time those took is shown as *Fetched later* and 
 **All rows**, which fetches the rest first and then writes the complete result, or **Only the N
 loaded rows**. The grid's filter and sort apply to both.
 
+### Very large results: written by the server
+
+For results too large for the browser (millions of rows), **All rows, written by the server** in the
+**Export** menu writes the file on the server instead: CSV, TSV, JSON, SQL `INSERT` or **Excel (XLSX)**. The
+statement runs again on its own attachment and the rows stream into the browser's download as they are
+fetched. Nothing is collected in the browser, the grid keeps its first page, and the server holds only one
+batch of rows at a time, so the file can be any size. The browser's download list shows the progress, and
+cancelling the download stops the export on the server.
+
+- The statement runs in a **read-only snapshot transaction**. It sees one consistent state of the database
+  and cannot change anything, even with an `EXECUTE BLOCK` or an autonomous transaction. Because it is a
+  separate transaction, the uncommitted changes of the tab's own transaction are not in the file; a notice
+  says so when the tab has a transaction open.
+- The values of `:name` parameters given for the run are used again, and so is the tab's schema
+  (Firebird 6).
+- The grid's filter and sort are not applied: the file has the rows in the statement's own order, so put an
+  `ORDER BY` in the statement.
+- **Excel:** a sheet holds at most 1,048,576 rows, so further rows go to the next sheets (*ORDERS (2)*, …), each
+  with the header row. Dates and timestamps are Excel dates. Numbers that do not fit a double exactly
+  (`NUMERIC(18,4)` with many digits, `BIGINT` above 2⁵³, `DECFLOAT`) are written as text so no digit is lost.
+  Text is cut at Excel's 32,767 characters per cell, and dates before 1900 are written as text.
+- Errors (a typo, a permission) are shown before any download starts. At most four exports run at the same
+  time (`FBADMIN_EXPORT_CONCURRENCY`).
+
+The **Export data…** dialog (on a database, table or view) downloads the same way.
+
+The API has two steps: `POST /api/servers/{sid}/databases/{dbid}/result-export` with
+`{"sql" | "table", "format", "name", "delimiter", "header", "params", "search_schema"}` runs the statement and
+returns a one-time `url`, valid for two minutes, for the user who asked. A `GET` on that `url` streams the file.
+
 ## Statistics
 
 With **Stats** ticked, each statement shows the change in its attachment's counters in

@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 from ..connections import PasswordRequired, connect
 from ..metadata import Catalog
-from ..query import run_script
+from ..query import TxOptions, apply_tpb, run_script
 from ..schema import dataio
 from ..schema.copydata import copy_tables
 from ..schema.diff import compare
@@ -293,6 +293,8 @@ def _export(server_id: str, db_id: str, body: ExportIn) -> Response:
     name = body.table_name or body.table or "QUERY_RESULT"
     conn = open_db(server_id, db_id)
     try:
+        # an export only reads: whatever the query, nothing it does can be committed
+        apply_tpb(conn, TxOptions(isolation="snapshot", read_only=True).tpb())
         cur = conn.cursor()
         cur.execute(sql)
         if not cur.description:

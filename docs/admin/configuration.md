@@ -45,6 +45,7 @@ fbadmin-desktop [--port PORT] [--browser] [--log-level LEVEL]
 | `FBADMIN_UPLOAD_FREE_MARGIN` | `268435456` (256 MiB) | Free space to keep in the data directory: an upload that would leave less is refused before it starts (HTTP 507), and stopped if the disk fills while it runs |
 | `FBADMIN_DISCONNECT_ON_CLOSE` | `15` | Seconds after the last fbadmin browser tab closed before everything is disconnected (a reload comes back in time); `0` turns it off |
 | `FBADMIN_TAB_TIMEOUT` | `600` | Seconds without a heartbeat (sent every minute) after which a browser tab counts as gone (a crashed browser); when it was the last tab, everything is disconnected. `0` turns it off |
+| `FBADMIN_EXPORT_CONCURRENCY` | `4` | Exports written by the server (very large results) that may run at the same time; each holds an attachment while it streams |
 | `FBADMIN_READY_TIMEOUT` | `3` | Seconds each check of `/api/health/ready` may take before it counts as failed (a hung disk) |
 | `FBADMIN_READY_SCHEDULER_STALE` | `600` | Seconds without a sign of life from the scheduler after which `/api/health/ready` answers 503 |
 | `FBADMIN_META_POOL_SIZE` | `3` | Metadata connections per database (see below) |

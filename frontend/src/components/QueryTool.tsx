@@ -11,6 +11,7 @@ import { getBeforeExecute } from "../registry";
 import { N_, t } from "../i18n";
 import { AI_TASKS, AssistantPane, askAi, useAiStatus } from "./Assistant";
 import { ResultGrid, download } from "./ResultGrid";
+import { exportName, firstSchema, serverExport, type ServerExportFormat } from "../features/result-export/api";
 import { useLazyColumns } from "./lazyColumns";
 import { getResultViews } from "../registry";
 import {
@@ -321,6 +322,7 @@ export function QueryTool(props: { serverId: string; dbId: string; schema?: stri
     if (!q.trim() || running) return;
     if (v) clearErrors(v);
     let params: Record<string, unknown> | undefined;
+    lastParams.current = undefined;
     try {
       const names = (await api.queryParams(q)).params;
       if (names.length) {
@@ -328,6 +330,7 @@ export function QueryTool(props: { serverId: string; dbId: string; schema?: stri
         setParamReq(null);
         if (!vals) return;
         params = vals;
+        lastParams.current = vals;
       }
     } catch { /* analysis is best-effort */ }
     // checks before running (e.g. UPDATE / DELETE without WHERE, features/tx-safety)
@@ -426,6 +429,23 @@ export function QueryTool(props: { serverId: string; dbId: string; schema?: stri
     });
     setTxOpen(f.transaction_open);
     return f;
+  };
+
+  /** All rows of a statement, written by the server straight to a download (roadmap 2.7). It runs again in its own
+   *  read-only transaction: uncommitted changes of this tab's transaction are not in the file. */
+  const lastParams = useRef<Record<string, unknown> | undefined>(undefined);
+  const exportOnServer = async (sql: string, format: ServerExportFormat) => {
+    try {
+      const link = await serverExport(props.serverId, props.dbId, {
+        sql, format, name: exportName(sql), params: lastParams.current,
+        search_schema: options && options.engine_major >= 6 ? firstSchema(options.search_path) : null,
+      });
+      app.toast(txOpen
+        ? t("Downloading {name}: rows are exported in a separate transaction, without this tab's uncommitted changes", { name: link.file_name })
+        : t("Downloading {name}: the rows go straight from the server to the file", { name: link.file_name }), "info");
+    } catch (e) {
+      app.toast(errMsg(e), "error");
+    }
   };
 
   /** Fetch all: page by page (``FETCH_ALL_PAGE`` rows) until the cursor is exhausted or Stop (issue #5). Returns
@@ -732,7 +752,8 @@ export function QueryTool(props: { serverId: string; dbId: string; schema?: stri
                   <ResultGrid key={`${result?.elapsed_ms}-${activeResult}`} columns={current.columns!} rows={current.rows!}
                     hasMore={!!(isLastSelect && result?.cursor_open)} loadingMore={loadingMore} onLoadMore={() => loadMore()}
                     onFetchAll={isLastSelect ? () => fetchAll(current.rows ?? []) : undefined} fetchingAll={fetchingAll}
-                    onStopFetchAll={() => { fetchAllStop.current = true; }} />
+                    onStopFetchAll={() => { fetchAllStop.current = true; }}
+                    onServerExport={current.sql ? (f) => void exportOnServer(current.sql!, f) : undefined} />
                 </div>
                 {resultViews.filter((rv) => openedViews.includes(rv.id)).map((rv) => (
                   <div key={`${rv.id}-${result?.elapsed_ms}-${activeResult}`} style={{ flex: 1, minHeight: 0, display: resultView === rv.id ? undefined : "none" }}>

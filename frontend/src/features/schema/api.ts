@@ -111,17 +111,6 @@ export function uploadFile(file: File, onProgress?: (fraction: number) => void):
 }
 
 /** POST and save the response as a file (used for query exports). */
-export async function postDownload(url: string, body: unknown, fallbackName: string) {
-  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new ApiError(res.status, data.detail || res.statusText);
-  }
-  const cd = res.headers.get("Content-Disposition") || "";
-  const m = cd.match(/filename="([^"]+)"/);
-  saveBlob(await res.blob(), m ? m[1] : fallbackName);
-}
-
 export function saveBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

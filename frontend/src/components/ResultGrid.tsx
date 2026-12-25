@@ -132,6 +132,8 @@ export function ResultGrid(props: {
   onFetchAll?: () => Promise<unknown[][] | null>;
   fetchingAll?: boolean;
   onStopFetchAll?: () => void;
+  /** Export every row from the server, straight to a download (very large results). */
+  onServerExport?: (format: "csv" | "tsv" | "json" | "sql" | "xlsx") => void;
 }) {
   const { columns, rows } = props;
   const scroller = useRef<HTMLDivElement | null>(null);
@@ -226,6 +228,9 @@ export function ResultGrid(props: {
     const all = await props.onFetchAll!();
     if (all) fn(arrange(all).map((x) => x.r));
   };
+  const serverExports: Array<["csv" | "tsv" | "json" | "sql" | "xlsx", string]> = props.onServerExport
+    ? [["csv", "CSV"], ["tsv", "TSV"], ["json", "JSON"], ["sql", "SQL INSERT"], ["xlsx", "Excel (XLSX)"]] : [];
+  const serverHint = t("Runs the statement again on the server, in its own read-only transaction, and streams every row to a download: for results too large for the browser");
   const runExport = (fn: (rows: unknown[][]) => void, loadedOnly = false) => {
     if (canFetchAll && !loadedOnly) void exportAll(fn);
     else fn(shown);
@@ -271,6 +276,8 @@ export function ResultGrid(props: {
         ...exports.map(([label, fn]) => ({ label, onClick: () => runExport(fn) })),
         ...(canFetchAll ? [{ header: t("Only the {n} loaded rows", { n: rows.length.toLocaleString() }) } as MenuItem,
           ...exports.map(([label, fn]) => ({ label, onClick: () => runExport(fn, true) }))] : []),
+        ...(serverExports.length ? [{ header: t("All rows, written by the server") } as MenuItem,
+          ...serverExports.map(([f, label]) => ({ label, onClick: () => props.onServerExport!(f) }))] : []),
       ],
     });
     if (cell) {
@@ -364,6 +371,10 @@ export function ResultGrid(props: {
               {canFetchAll && <>
                 <div className="ctx-head">{t("Only the {n} loaded rows", { n: rows.length.toLocaleString() })}</div>
                 {exports.map(([label, fn]) => <button key={`loaded-${label}`} onClick={() => { setExportOpen(false); runExport(fn, true); }}>{label}</button>)}
+              </>}
+              {serverExports.length > 0 && <>
+                <div className="ctx-head" title={serverHint}>{t("All rows, written by the server")}</div>
+                {serverExports.map(([f, label]) => <button key={`server-${f}`} title={serverHint} onClick={() => { setExportOpen(false); props.onServerExport!(f); }}>{label}</button>)}
               </>}
             </div>
           )}
