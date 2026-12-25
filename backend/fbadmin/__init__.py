@@ -1,6 +1,6 @@
 """fbadmin - a pgAdmin-style administration tool for Firebird SQL."""
 
-__version__ = "2.6.0"
+__version__ = "2.7.0"
 
 from . import driver_patches as _driver_patches  # noqa: E402
 
