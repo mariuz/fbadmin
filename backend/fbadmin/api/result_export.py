@@ -65,6 +65,20 @@ class ResultExportIn(BaseModel):
     search_schema: str | None = None  # Firebird 6: the Query Tool's schema
 
 
+class _Prefetched:
+    """A cursor whose first batch was already fetched."""
+
+    def __init__(self, cur, first: list):
+        self._cur, self._first = cur, first
+        self.description = cur.description
+
+    def fetchmany(self, size: int | None = None):
+        if self._first is not None:
+            rows, self._first = self._first, None
+            return rows
+        return self._cur.fetchmany(size) if size else self._cur.fetchmany()
+
+
 class _Export:
     def __init__(self, conn, cur, body: ResultExportIn, owner: Any, server_id: str, db_id: str):
         self.conn, self.cur, self.body, self.owner = conn, cur, body, owner
@@ -180,6 +194,9 @@ def start_export(server_id: str, db_id: str, body: ResultExportIn):
         cur.execute(bound, [params[n] for n in names])
         if not cur.description:
             raise ValueError("The statement returns no rows")
+        # the first rows now: with the native driver a statement's errors (a write refused by the read-only
+        # transaction) come with its first fetch, and must be answered here, not halfway into a download
+        cur = _Prefetched(cur, cur.fetchmany(BATCH))
     except Exception:
         try:
             conn.close()
