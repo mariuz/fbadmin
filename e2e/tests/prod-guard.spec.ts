@@ -79,7 +79,8 @@ test("tag a database production and confirm changes", async () => {
   const confirm = page.getByRole("dialog", { name: "Change the production database?" });
   await expect(confirm).toContainText("INSERT INTO ORDERS (ID) VALUES (1)");
   await audit("confirmation");
-  await shot(page, "production-guard");
+  // the Cancel button counts the seconds the statement waits, and its width moves the rest of the toolbar
+  await shot(page, "production-guard", { dynamic: [".tab-pane:not(.hidden) .qt .toolbar"] });
   await confirm.getByRole("button", { name: "Run on salesdb" }).click();
   await expect(confirm).toHaveCount(0);
   await expect(qt).toContainText("1 row(s) affected");
