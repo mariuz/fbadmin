@@ -70,7 +70,8 @@ test("what happened around a time, on one axis", async () => {
   }
   await page.evaluate(() => { delete document.documentElement.dataset.theme; });
   await page.mouse.move(0, 0);
-  await shot(page, "incident-view"); // docs/screenshots/incident-view.png
+  // the chart's time axis and the "Around" field follow the clock (the incident is two hours ago)
+  await shot(page, "incident-view", { dynamic: [".inc-chart", 'input[type="datetime-local"]'] });
   // a narrower window
   await pane.getByLabel("Window", { exact: true }).selectOption("10");
   await expect(pane.locator(".inc-tickmark.lock, .inc-tickmark.error")).toHaveCount(14);

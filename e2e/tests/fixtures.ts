@@ -1,3 +1,4 @@
+import { writeFileSync } from "node:fs";
 import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 export const FB = {
@@ -85,8 +86,10 @@ export async function setEditor(page: Page, scope: Locator, sql: string) {
  * autocomplete popup, focus ring or hover; test server names ("E2E Fleet k3j2h1") read "Firebird 5", and dates and
  * clock times outside charts read 12/1/2026 10:30 AM, so screenshots of two runs differ only where they must (the
  * Screenshots workflow compares them). Everything is put back afterwards, so the test continues as before.
+ * ``dynamic`` names elements that change with the clock however the test is written (a chart's time axis): where they
+ * are is written next to the image (<name>.dynamic.json) and the comparison leaves those areas out.
  */
-export async function shot(page: Page, name: string, opts: { keepScroll?: boolean } = {}) {
+export async function shot(page: Page, name: string, opts: { keepScroll?: boolean; dynamic?: string[] } = {}) {
   const dir = process.env.E2E_SHOTS;
   if (!dir) return;
   const size = page.viewportSize();
@@ -141,6 +144,13 @@ export async function shot(page: Page, name: string, opts: { keepScroll?: boolea
   await page.mouse.move(0, 0);
   await page.waitForTimeout(400); // layout and charts settle at the new size
   await page.screenshot({ path: `${dir}/${name}.png` });
+  if (opts.dynamic?.length) {
+    const rects = await page.evaluate((sels) => sels.flatMap((s) => Array.from(document.querySelectorAll(s)).map((el) => {
+      const r = el.getBoundingClientRect();
+      return { x: Math.floor(r.left), y: Math.floor(r.top), w: Math.ceil(r.width), h: Math.ceil(r.height) };
+    })).filter((r) => r.w > 0 && r.h > 0), opts.dynamic);
+    writeFileSync(`${dir}/${name}.dynamic.json`, JSON.stringify(rects));
+  }
   await page.evaluate(() => {
     const w = window as unknown as { __shotUndo?: (() => void)[] };
     for (const fn of (w.__shotUndo ?? []).reverse()) fn();

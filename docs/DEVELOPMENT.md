@@ -154,7 +154,9 @@ The **Screenshots** workflow (`.github/workflows/screenshots.yml`) keeps them fr
 and from the Actions tab, it runs the specs that call `shot()` twice and compares the images with
 `docs/screenshots` (`e2e/scripts/compare-shots.mjs`). Pixels that differ between the two runs
 (elapsed times, ids, a chart's time axis) are left out, and an image counts as changed when more
-than 0.2% of the rest differ (a new topbar alone is about 0.3%). When any changed or a new one
+than 0.2% of the rest differ (a new topbar alone is about 0.3%). Elements that follow the clock however
+the test is written, such as the incident view's time axis, are named in `shot(page, name, { dynamic: [...] })`
+and left out as well. When any changed or a new one
 appeared, it pushes the branch `screenshots/update` and opens a pull request listing them, or
 updates the open one. Started by hand, *Threshold* changes the 0.2% and *Only compare* stops
 before pushing (the images are in the run's artifact either way). The pull request needs

@@ -5,7 +5,8 @@
 // screenshot is about 0.3% of its pixels). So the screenshots are taken twice: pixels that differ between the two
 // runs are dynamic and, widened by SHOTS_DYNAMIC_MARGIN pixels (default 6), left out. A screenshot counts as changed
 // when more than SHOTS_MIN_CHANGED (default 0.002, 0.2%) of its other pixels differ from docs/screenshots, or its
-// size differs. New screenshots are always copied. Measured: what is left of the noise after that (an elapsed time
+// size differs. Areas listed in <name>.dynamic.json (shot()'s ``dynamic`` option: a chart's time axis) are left out
+// too. New screenshots are always copied. Measured: what is left of the noise after that (an elapsed time
 // that shifts a toolbar, a chart's time axis) stays under 0.15%; the topbar alone is 0.27%.
 //
 //   node scripts/compare-shots.mjs <run 1> <run 2> <docs/screenshots> [--apply] [--summary file.md]
@@ -56,13 +57,16 @@ function dilate(mask, w, h, r) {
  * How much of ``now`` differs from ``before`` outside the pixels that differ between ``now`` and ``again`` (two
  * fresh runs). Returns { changed: share of compared pixels, dynamic: share left out, note }.
  */
-export function compare(now, again, before, margin) {
+export function compare(now, again, before, margin, rects = []) {
   if (now.width !== before.width || now.height !== before.height) {
     return { changed: 1, dynamic: 0, note: `size ${before.width}×${before.height} → ${now.width}×${now.height}` };
   }
   const w = now.width, h = now.height;
   const dynamic = again && again.width === w && again.height === h ? dilate(diffMask(now, again), w, h, margin)
     : new Uint8Array(w * h);
+  for (const r of rects) {
+    for (let y = Math.max(0, r.y); y < Math.min(h, r.y + r.h); y++) dynamic.fill(1, y * w + Math.max(0, r.x), y * w + Math.min(w, r.x + r.w));
+  }
   const diff = diffMask(now, before);
   let changed = 0, left = 0;
   for (let i = 0; i < diff.length; i++) {
@@ -93,7 +97,9 @@ if (isMain) {
     let status = "new", detail = "";
     if (existsSync(before)) {
       const again = existsSync(join(run2, name)) ? read(join(run2, name)) : null;
-      const r = compare(read(fresh), again, read(before), margin);
+      const side = join(run1, name.replace(/\.png$/, ".dynamic.json"));
+      const rects = existsSync(side) ? JSON.parse(readFileSync(side, "utf8")) : [];
+      const r = compare(read(fresh), again, read(before), margin, rects);
       detail = r.note || `${pct(r.changed)} of pixels, ${pct(r.dynamic)} left out as dynamic`;
       status = r.changed > minChanged ? "changed" : "same";
     }
