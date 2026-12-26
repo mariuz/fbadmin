@@ -78,11 +78,11 @@ jobs:
       - name: Take the screenshots, twice
         working-directory: e2e
         run: |
-          specs=$(grep -l "shot(page" tests/*.spec.ts)
-          echo "Specs: $(echo $specs | wc -w)"
+          mapfile -t specs < <(grep -l "shot(page" tests/*.spec.ts)
+          echo "Specs: ${#specs[@]}"
           for run in 1 2; do
             mkdir -p "$RUNNER_TEMP/shots$run"
-            E2E_SHOTS="$RUNNER_TEMP/shots$run" npx playwright test $specs
+            E2E_SHOTS="$RUNNER_TEMP/shots$run" npx playwright test "${specs[@]}"
           done
         env:
           FBADMIN_PYTHON: python
