@@ -18,7 +18,9 @@ import pytest
 from .conftest import DB_DIR, HOST, PASSWORD, PORT, USER, requires_server
 from .drivers_util import client_major, requires_native, use_driver
 
-SLOW = "SELECT COUNT(*) FROM RDB$FIELDS a, RDB$FIELDS b, RDB$FIELDS c"
+# runs for minutes (a fresh database has 150-180 system fields, 5e8+ rows), so it is still running when the
+# cancel or the statement timeout arrives; three of them finish in under half a second on Firebird 3
+SLOW = "SELECT COUNT(*) FROM RDB$FIELDS a, RDB$FIELDS b, RDB$FIELDS c, RDB$FIELDS d"
 
 
 def base(sid, dbid):

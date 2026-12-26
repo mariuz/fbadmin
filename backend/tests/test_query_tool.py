@@ -10,7 +10,9 @@ from .conftest import requires_server
 
 pytestmark = requires_server
 SCHEMA = (Path(__file__).parent / "sample_schema.sql").read_text()
-SLOW = "SELECT COUNT(*) FROM RDB$FIELDS a, RDB$FIELDS b, RDB$FIELDS c"
+# runs for minutes (a fresh database has 150-180 system fields, 5e8+ rows), so it is still running when the
+# cancel or the statement timeout arrives; three of them finish in under half a second on Firebird 3
+SLOW = "SELECT COUNT(*) FROM RDB$FIELDS a, RDB$FIELDS b, RDB$FIELDS c, RDB$FIELDS d"
 
 
 @pytest.fixture
