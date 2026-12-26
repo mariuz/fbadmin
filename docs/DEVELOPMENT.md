@@ -159,7 +159,10 @@ appeared, it pushes the branch `screenshots/update` and opens a pull request lis
 updates the open one. Started by hand, *Threshold* changes the 0.2% and *Only compare* stops
 before pushing (the images are in the run's artifact either way). The pull request needs
 *Allow GitHub Actions to create and approve pull requests* (Settings → Actions → General);
-without it the job pushes the branch and warns. To compare locally:
+without it the job pushes the branch and warns. The images in `docs/screenshots` come from that job:
+another machine renders text a little differently (1 to 6% of the pixels), even with the same fonts the
+job installs (`fonts-inter`, `fonts-noto-color-emoji` and `e2e/fonts/56-prefer-inter.conf`, which shows
+the UI in Inter). To compare locally:
 
 ```bash
 E2E_SHOTS=/tmp/run1 npx playwright test $(grep -l "shot(page" tests/*.spec.ts)

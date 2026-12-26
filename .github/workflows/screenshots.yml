@@ -61,6 +61,12 @@ jobs:
       - name: Install Playwright
         working-directory: e2e
         run: npm ci && npx playwright install --with-deps chromium
+      - name: Fonts of the documentation screenshots (Inter for the UI, color emoji)
+        run: |
+          sudo apt-get install -y --no-install-recommends fonts-inter fonts-noto-color-emoji
+          sudo cp e2e/fonts/56-prefer-inter.conf /etc/fonts/conf.d/
+          fc-cache -f >/dev/null
+          echo "system-ui: $(fc-match system-ui)"
       - name: Wait for Firebird
         run: for _ in $(seq 1 30); do (echo > /dev/tcp/127.0.0.1/3050) 2>/dev/null && break; sleep 1; done
       - name: Replication primary and replica (replica setup spec)
