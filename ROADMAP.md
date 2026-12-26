@@ -329,7 +329,7 @@ Also fixed in this milestone:
 - ✅ **Topbar on narrower windows:** the desktop topbar measures its buttons and moves those that do not fit into the **⋯** menu of the tablet layout, least used first (About, Library, Schedules, Add server, the theme), so nothing is cut off at any width or in any language; they come back when the window grows; topbar items registered by features and plugins can give a `priority` ([docs/MOBILE.md](docs/MOBILE.md))
 - ✅ **Readiness endpoint:** `/api/health/ready` also checks fbadmin's own storage (a write to the data directory, the security database in server mode) and that the scheduler is alive; 503 with the failing checks, each limited to 3 seconds so a hung disk cannot hang the probe; readiness probes of the Kubernetes manifests, the Helm chart and the Docker `HEALTHCHECK` use it ([docs/admin/service.md](docs/admin/service.md#health-checks))
 - ✅ **Screenshot check in CI:** a weekly job regenerates the documentation screenshots (`E2E_SHOTS`) twice and opens a pull request when they changed, leaving out the pixels that differ between the two runs; `shot()` shows fixed dates and times ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md))
-- ⬜ **Concurrency stress test for the native driver:** disconnect, cancel and drop while fetching, in a loop, to catch use-after-free crashes early
+- ✅ **Concurrency stress test for the native driver:** disconnect, cancel, close and drop while fetching, in a loop, to catch use-after-free crashes early (`tests/test_native_stress.py`, in the native-driver CI jobs; see [DRIVERS.md](docs/DRIVERS.md#tests-and-ci))
 
 ## Milestone 2.8 — Reach and integrations ⬜
 

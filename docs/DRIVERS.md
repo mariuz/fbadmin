@@ -568,3 +568,16 @@ Correctness: 12 of 12 type groups serialize identically.
   sessions kept), Query Tool sessions, services, wire options, error classes, 1 and 10 MB
   BLOBs, Firebird 4+ types (or legacy binding with a Firebird 3 client), and the event
   monitor staying on firebirdsql.
+- **Concurrency stress test:** `backend/tests/test_native_stress.py` runs fbadmin under a real
+  HTTP server in a subprocess and, round after round, fetches from a database (Query Tool
+  pages, Fetch all, a long statement, a table's data, a streamed export, one abandoned
+  half-way) while another client cancels the statement, closes the session, disconnects the
+  database or the server, or drops the database after a random delay. A crash in the native
+  client (a statement or attachment freed while another thread uses it) fails the test with
+  the stack of every thread, and a round that does not end within a minute fails it as a
+  hang, also with the stacks. It runs in the `backend-native` jobs (20 rounds, about half a
+  minute). `FBADMIN_STRESS_ROUNDS` runs more rounds and `FBADMIN_STRESS_SEED` repeats a run
+  (the seed is in the output); the worker also runs on its own:
+  `FBADMIN_DRIVER=native python tests/native_stress_worker.py 200`. Removing the guard that
+  keeps Disconnect from closing a busy Query Tool session makes it fail within a few rounds,
+  with a segmentation fault or a hang.
