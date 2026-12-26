@@ -113,7 +113,7 @@ export async function shot(page: Page, name: string, opts: { keepScroll?: boolea
       [/\b\d{1,2}\/\d{1,2}\/\d{4}\b/g, "12/1/2026"],
       [/\b\d{4}-\d{2}-\d{2}\b/g, "2026-12-01"],
       [/\b\d{1,2}:\d{2}(?::\d{2})? ?[AP]M\b/g, "10:30 AM"],
-      [/\b\d{2}:\d{2}:\d{2}\b/g, "10:30:00"],
+      [/\b\d{2}:\d{2}:\d{2}(?:\.\d+)?\b/g, "10:30:00"],
     ];
     const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {

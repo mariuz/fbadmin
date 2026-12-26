@@ -74,7 +74,8 @@ test("a statement is one row, running until it finishes", async ({ request }) =>
   await expect(table.locator("tbody tr", { hasText: MARK })).toHaveCount(1);
   const axe = await new AxeBuilder({ page }).include(".tab-pane:not(.hidden)").analyze();
   expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html.slice(0, 160)).join(" | ")}`)).toEqual([]);
-  await shot(page, "trace-rows-running");
+  // a live list: the running statement's milliseconds and the event times change the column widths
+  await shot(page, "trace-rows-running", { dynamic: [".tab-pane:not(.hidden) .trace-list"] });
 
   expect((await request.delete(`/api/query/sessions/${qs}`)).ok()).toBe(true); // closes the cursor
   qs = "";
