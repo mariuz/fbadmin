@@ -12,7 +12,7 @@ scope.
 
 **Status:** milestones 0.1 to 2.0, the engineering backlog and the phone and tablet layout are
 implemented and verified in CI against real services, Firebird 6 against its newest 6.0 build (the
-switch to the 6.0 final image is the last item, under Ongoing). Milestone 2.2 is done and 2.3 lacks only push notifications; milestones 2.4 and 2.5 are done; milestones 2.1, 2.6, 2.7, 2.8 and 3.0 below are planned. The current release is **2.7.1** ([release notes](docs/release-notes/v2.7.1.md)): on
+switch to the 6.0 final image is the last item, under Ongoing). Milestone 2.2 is done and 2.3 lacks only push notifications; milestones 2.4, 2.5 and 2.7 are done; milestones 2.1, 2.6, 2.8 and 3.0 below are planned. The current release is **2.7.2** ([release notes](docs/release-notes/v2.7.2.md)): on
 [PyPI](https://pypi.org/project/firebird-admin/) (`pip install firebird-admin`), on
 [GitHub Releases](https://github.com/mariuz/fbadmin/releases) with desktop installers for Windows,
 macOS and Linux, as a Docker image, and documented at https://mariuz.github.io/fbadmin/.
@@ -313,7 +313,7 @@ Also fixed in this milestone:
 - ✅ **Fleet follow-ups:** a "since yesterday" column (hourly snapshots: worse or better, new and resolved problems) and saved filters per user
 - ✅ **Unused index follow-up:** with partial evidence, offer to turn on the continuous trace with a low threshold for a week, put the previous settings back and remind (alert event, inbox) when the week is over ([docs/MONITORING.md](docs/MONITORING.md#collecting-better-evidence))
 
-## Milestone 2.7 — Server edition and follow-ups ⬜
+## Milestone 2.7 — Server edition and follow-ups ✅
 
 - ✅ **Server MSI: server mode, first administrator and HTTPS at install:** `SERVER_MODE`, `ADMIN_USER` / `ADMIN_EMAIL` / `ADMIN_PASSWORD` (a one-time file deleted once the account exists, hidden in MSI logs) and `CERTFILE` / `KEYFILE`, so a silent install is ready for other machines without editing `fbadmin.toml` ([docs/admin/service.md](docs/admin/service.md))
 - ✅ **Reported issues (result grid):** spreadsheet-style selection of cells, rows and columns ([#14](https://github.com/mariuz/fbadmin/issues/14)), a Copy menu with headers, IN lists, INSERT / UPDATE / UPDATE OR INSERT, CSV, JSON and Markdown ([#15](https://github.com/mariuz/fbadmin/issues/15)), a context menu in the grid and the native right-click menu in the desktop app ([#16](https://github.com/mariuz/fbadmin/issues/16)), Execute + Fetch all with Shift+F5 ([#13](https://github.com/mariuz/fbadmin/issues/13)), and the Messages tab with the real row count and fetch time ([#12](https://github.com/mariuz/fbadmin/issues/12))
@@ -325,6 +325,7 @@ Also fixed in this milestone:
 - ✅ **Resumable uploads:** chunked restore uploads that continue after a dropped connection (multi-GB backups over a VPN): retries with backoff, continues from the byte that arrived, and continues a stopped upload when the same file is chosen again ([docs/MAINTENANCE.md](docs/MAINTENANCE.md#resumable-uploads))
 - ✅ **Release 2.7.0:** resumable uploads, server-side export of very large results, one trace row per statement, @mentions, the incident view and regression explanations ([docs/release-notes/v2.7.0.md](docs/release-notes/v2.7.0.md))
 - ✅ **Release 2.7.1:** unchecking *Save password* forgets the password at Disconnect ([#21](https://github.com/mariuz/fbadmin/issues/21)), and Disconnect in server mode ([docs/release-notes/v2.7.1.md](docs/release-notes/v2.7.1.md))
+- ✅ **Release 2.7.2:** the weekly screenshot check in CI, the concurrency stress test for the native driver, and documentation screenshots of the current UI ([docs/release-notes/v2.7.2.md](docs/release-notes/v2.7.2.md))
 - ✅ **Smarter autocompletion:** columns of CTEs and derived tables (and the output parameters of selectable procedures), procedure and function parameters inserted as placeholders with a signature while typing arguments, keywords that fit the clause, and the columns of the tables in scope in expressions ([guide](docs/QUERY_TOOL.md#autocompletion))
 - ✅ **Topbar on narrower windows:** the desktop topbar measures its buttons and moves those that do not fit into the **⋯** menu of the tablet layout, least used first (About, Library, Schedules, Add server, the theme), so nothing is cut off at any width or in any language; they come back when the window grows; topbar items registered by features and plugins can give a `priority` ([docs/MOBILE.md](docs/MOBILE.md))
 - ✅ **Readiness endpoint:** `/api/health/ready` also checks fbadmin's own storage (a write to the data directory, the security database in server mode) and that the scheduler is alive; 503 with the failing checks, each limited to 3 seconds so a hung disk cannot hang the probe; readiness probes of the Kubernetes manifests, the Helm chart and the Docker `HEALTHCHECK` use it ([docs/admin/service.md](docs/admin/service.md#health-checks))
