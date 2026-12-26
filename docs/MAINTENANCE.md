@@ -172,6 +172,8 @@ transactions) keep their own row, and so does a FINISH whose START was not trace
 *not finished*. Clear **One row per statement** to see every event on its own row, as the
 server wrote it; the choice is remembered.
 
+![A statement shown as running in the trace](screenshots/trace-rows-running.png)
+
 Rows are matched by attachment and by the line Firebird writes after the transaction
 (`Statement 331:`, `Procedure ZP:`, `Trigger ZT_BI FOR ZT (BEFORE INSERT):`, quoted and with
 the schema on Firebird 6), innermost first for a recursive call. The API is

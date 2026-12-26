@@ -1,0 +1,138 @@
+# Documentation screenshots, kept fresh (roadmap 2.7). Once a week (and from the Actions tab) the e2e specs that take
+# documentation screenshots run twice with E2E_SHOTS, and e2e/scripts/compare-shots.mjs compares each image with the
+# one in docs/screenshots, leaving out the pixels that differ between the two runs (elapsed times, ids): images with
+# more than 0.2% of the other pixels changed, and new ones, are kept. When any changed, the job updates the branch
+# "screenshots/update" and opens a pull request (or updates the open one) listing them. See docs/DEVELOPMENT.md.
+#
+# The repository setting "Allow GitHub Actions to create and approve pull requests" (Settings → Actions → General)
+# must be on for the pull request; without it the job still pushes the branch and says so. A pull request opened by
+# this workflow's token does not start CI by itself: it changes only PNG files.
+name: Screenshots
+
+on:
+  schedule:
+    - cron: "17 4 * * 1"  # Mondays 04:17 UTC
+  workflow_dispatch:
+    inputs:
+      min_changed:
+        description: "Threshold: share of pixels that must differ for an image to count as changed (0.002 = 0.2%)"
+        required: false
+        default: "0.002"
+      dry_run:
+        description: "Only compare: do not push a branch or open a pull request"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write       # push the screenshots/update branch
+  pull-requests: write  # open or update its pull request
+
+concurrency:
+  group: screenshots
+  cancel-in-progress: false
+
+jobs:
+  screenshots:
+    name: Regenerate the documentation screenshots
+    runs-on: ubuntu-26.04
+    services:
+      firebird:
+        image: firebirdsql/firebird:5
+        env:
+          FIREBIRD_ROOT_PASSWORD: masterkey
+        ports:
+          - 3050:3050
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            e2e/package-lock.json
+      - run: pip install -e backend
+      - name: Build the UI
+        working-directory: frontend
+        run: npm ci && npm run build
+      - name: Install Playwright
+        working-directory: e2e
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: Wait for Firebird
+        run: for _ in $(seq 1 30); do (echo > /dev/tcp/127.0.0.1/3050) 2>/dev/null && break; sleep 1; done
+      - name: Replication primary and replica (replica setup spec)
+        run: scripts/replication-test-servers.sh
+        env:
+          REPL_PRIMARY_PORT: "3062"
+          REPL_REPLICA_PORT: "3063"
+          FBADMIN_REPL_DIR: ${{ runner.temp }}/fbadmin-repl
+      - name: Take the screenshots, twice
+        working-directory: e2e
+        run: |
+          specs=$(grep -l "shot(page" tests/*.spec.ts)
+          echo "Specs: $(echo $specs | wc -w)"
+          for run in 1 2; do
+            mkdir -p "$RUNNER_TEMP/shots$run"
+            E2E_SHOTS="$RUNNER_TEMP/shots$run" npx playwright test $specs
+          done
+        env:
+          FBADMIN_PYTHON: python
+          FB_DB_DIR: /var/lib/firebird/data
+          FB_REPL: "1"
+          FB_REPL_PRIMARY_PORT: "3062"
+          FB_REPL_REPLICA_PORT: "3063"
+          FB_REPL_DIR: ${{ runner.temp }}/fbadmin-repl
+      - name: Keep the ones that changed
+        working-directory: e2e
+        run: |
+          node scripts/compare-shots.mjs "$RUNNER_TEMP/shots1" "$RUNNER_TEMP/shots2" ../docs/screenshots \
+            --apply --summary "$RUNNER_TEMP/summary.md" | tee "$RUNNER_TEMP/compare.txt"
+          { echo '```'; cat "$RUNNER_TEMP/compare.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          SHOTS_MIN_CHANGED: ${{ inputs.min_changed || '0.002' }}
+      - name: Push and open a pull request
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE: ${{ github.ref_name }}
+        run: |
+          if [ ! -s "$RUNNER_TEMP/summary.md" ]; then
+            echo "No screenshot changed." >> "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+          branch=screenshots/update
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add docs/screenshots
+          git commit -q -m "Docs: refresh screenshots" -m "Taken by the e2e tests (E2E_SHOTS) in the Screenshots workflow."
+          git push --force origin "$branch"
+          {
+            echo "The weekly screenshot run found documentation screenshots that changed, or new ones. Check the images in *Files changed* (rich diff) before merging."
+            echo
+            cat "$RUNNER_TEMP/summary.md"
+            echo
+            echo "Run: $GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID"
+          } > "$RUNNER_TEMP/body.md"
+          cat "$RUNNER_TEMP/body.md" >> "$GITHUB_STEP_SUMMARY"
+          open=$(gh pr list --repo "$REPO" --head "$branch" --state open --json number --jq '.[0].number')
+          if [ -n "$open" ]; then
+            gh pr edit "$open" --repo "$REPO" --body-file "$RUNNER_TEMP/body.md"
+            echo "Updated pull request #$open." >> "$GITHUB_STEP_SUMMARY"
+          elif ! gh pr create --repo "$REPO" --base "$BASE" --head "$branch" \
+              --title "Docs: refresh screenshots" --body-file "$RUNNER_TEMP/body.md"; then
+            echo "::warning::Pushed $branch but could not open a pull request: turn on 'Allow GitHub Actions to create and approve pull requests' (Settings → Actions → General), or open it by hand."
+          fi
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: screenshots
+          path: |
+            ${{ runner.temp }}/shots1
+            ${{ runner.temp }}/shots2
+            e2e/playwright-report
+          if-no-files-found: ignore
+          retention-days: 14

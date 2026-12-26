@@ -147,6 +147,26 @@ npx playwright show-report               # after a failure: traces and screensho
 E2E_SHOTS=$PWD/../docs/screenshots npx playwright test tests/fleet.spec.ts tests/checkup.spec.ts ...
 ```
 
+`shot()` also shows dates and clock times outside charts as 12/1/2026 10:30 AM and hides an open
+autocomplete list, so two runs give the same image wherever nothing really changed.
+
+The **Screenshots** workflow (`.github/workflows/screenshots.yml`) keeps them fresh: every Monday,
+and from the Actions tab, it runs the specs that call `shot()` twice and compares the images with
+`docs/screenshots` (`e2e/scripts/compare-shots.mjs`). Pixels that differ between the two runs
+(elapsed times, ids, a chart's time axis) are left out, and an image counts as changed when more
+than 0.2% of the rest differ (a new topbar alone is about 0.3%). When any changed or a new one
+appeared, it pushes the branch `screenshots/update` and opens a pull request listing them, or
+updates the open one. Started by hand, *Threshold* changes the 0.2% and *Only compare* stops
+before pushing (the images are in the run's artifact either way). The pull request needs
+*Allow GitHub Actions to create and approve pull requests* (Settings → Actions → General);
+without it the job pushes the branch and warns. To compare locally:
+
+```bash
+E2E_SHOTS=/tmp/run1 npx playwright test $(grep -l "shot(page" tests/*.spec.ts)
+E2E_SHOTS=/tmp/run2 npx playwright test $(grep -l "shot(page" tests/*.spec.ts)
+node scripts/compare-shots.mjs /tmp/run1 /tmp/run2 ../docs/screenshots   # --apply copies the changed ones
+```
+
 Playwright starts `python -m fbadmin` from `backend/` on port `E2E_PORT` (default 5106)
 with a temporary data directory. Variables: `FB_HOST`, `FB_PORT` (3050), `FB_PASSWORD`,
 `FB_DB_DIR` (a directory on the Firebird server), `E2E_BASE_URL` (test an already running

@@ -81,9 +81,10 @@ export async function setEditor(page: Page, scope: Locator, sql: string) {
 /**
  * A documentation screenshot, docs/screenshots/<name>.png, when E2E_SHOTS names the directory (otherwise nothing):
  *   E2E_SHOTS=$PWD/../docs/screenshots npx playwright test tests/fleet.spec.ts
- * 1440x900 like the other screenshots, light theme, scrolled to the top (unless keepScroll), without toasts, focus
- * ring or hover; test server names ("E2E Fleet k3j2h1") read "Firebird 5". Everything is put back afterwards, so the
- * test continues as before.
+ * 1440x900 like the other screenshots, light theme, scrolled to the top (unless keepScroll), without toasts, an
+ * autocomplete popup, focus ring or hover; test server names ("E2E Fleet k3j2h1") read "Firebird 5", and dates and
+ * clock times outside charts read 12/1/2026 10:30 AM, so screenshots of two runs differ only where they must (the
+ * Screenshots workflow compares them). Everything is put back afterwards, so the test continues as before.
  */
 export async function shot(page: Page, name: string, opts: { keepScroll?: boolean } = {}) {
   const dir = process.env.E2E_SHOTS;
@@ -96,20 +97,34 @@ export async function shot(page: Page, name: string, opts: { keepScroll?: boolea
     root.dataset.theme = "light";
     (document.activeElement as HTMLElement | null)?.blur?.();
     const style = document.createElement("style");
-    style.textContent = ".toast, .toasts { display: none !important; }";
+    style.textContent = ".toast, .toasts, .cm-tooltip-autocomplete { display: none !important; }";
     document.head.appendChild(style);
     undo.push(() => style.remove());
     // "E2E Trace capture k3j2h1" (a random suffix, maybe without digits) or "E2E Drift"
     const name = /\bE2E [A-Z][A-Za-z ]*(?: [a-z0-9]{6,10})\b|\bE2E [A-Z][a-z]+\b/g;
+    // dates and clock times as the UI formats them (en-US locale, ISO), the longest forms first; not in charts,
+    // whose axes need real times
+    const times: [RegExp, string][] = [
+      [/\b\d{1,2}\/\d{1,2}\/\d{4},? \d{1,2}:\d{2}(?::\d{2})?(?: ?[AP]M)?/g, "12/1/2026, 10:30 AM"],
+      [/\b\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z?/g, "2026-12-01 10:30"],
+      [/\b\d{1,2}\/\d{1,2}\/\d{4}\b/g, "12/1/2026"],
+      [/\b\d{4}-\d{2}-\d{2}\b/g, "2026-12-01"],
+      [/\b\d{1,2}:\d{2}(?::\d{2})? ?[AP]M\b/g, "10:30 AM"],
+      [/\b\d{2}:\d{2}:\d{2}\b/g, "10:30:00"],
+    ];
     const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
       const text = n.nodeValue ?? "";
-      if (name.test(text)) {
+      let next = text.replace(name, "Firebird 5");
+      name.lastIndex = 0;
+      if (!n.parentElement?.closest("svg, canvas")) {
+        for (const [re, fixed] of times) next = next.replace(re, fixed);
+      }
+      if (next !== text) {
         const node = n;
-        node.nodeValue = text.replace(name, "Firebird 5");
+        node.nodeValue = next;
         undo.push(() => { node.nodeValue = text; });
       }
-      name.lastIndex = 0;
     }
     if (!keepScroll) {
       const pane = document.querySelector(".tab-pane:not(.hidden)");
