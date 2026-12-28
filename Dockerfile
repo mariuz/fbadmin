@@ -14,14 +14,14 @@ RUN npm run build   # writes to /src/backend/fbadmin/static
 # The pinned, SHA-256 checked official release for the target architecture; only the client
 # files (libfbclient, the ChaCha wire encryption plugin and libtomcrypt, messages): about 5 MB.
 # Extracting needs no target-architecture code, so it runs on the build host's platform.
-FROM --platform=$BUILDPLATFORM python:3.12-slim AS fbclient
+FROM --platform=$BUILDPLATFORM python:3.15-slim AS fbclient
 ARG TARGETARCH
 COPY packaging/embedded/ /src/packaging/embedded/
 RUN python /src/packaging/embedded/fetch-embedded.py --client-only --system-libtommath \
       --platform "linux-$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo x64)" --dest /opt/firebird
 
 # --- runtime ----------------------------------------------------------------
-FROM python:3.12-slim
+FROM python:3.15-slim
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="fbadmin" \
       org.opencontainers.image.description="pgAdmin-style web administration tool for Firebird SQL" \
