@@ -1,0 +1,27 @@
+# Weekly version updates, grouped so that each ecosystem opens at most one pull request a week.
+# Python dependencies are ranges in backend/pyproject.toml, not pins, so there is nothing to bump:
+# the Dependency audit workflow (pip-audit) reports vulnerable versions instead. Security updates
+# (Settings -> Code security) open their own pull requests whatever this file says.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directories: ["/frontend", "/e2e", "/vscode-extension"]
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly

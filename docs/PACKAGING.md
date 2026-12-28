@@ -29,9 +29,9 @@ token does not trigger other workflows):
 
 | Workflow | Output |
 |---|---|
-| `release.yml` | sdist + wheel (with the UI) → PyPI (trusted publishing) and a GitHub Release |
-| `docker.yml` | `ghcr.io/mariuz/fbadmin:1.0.0`, `:1.0`, `:latest` for amd64 and arm64 |
-| `desktop.yml` | Windows zip + MSI, macOS dmg (arm64, x86_64), Linux AppImage/deb/rpm, and the server edition (`fbadmin-server` MSI, deb, rpm), attached to the release |
+| `release.yml` | sdist + wheel (with the UI) → PyPI (trusted publishing) and a GitHub Release, with CycloneDX SBOMs and build provenance |
+| `docker.yml` | `ghcr.io/mariuz/fbadmin:1.0.0`, `:1.0`, `:latest` for amd64 and arm64, signed with cosign, with SBOM and provenance |
+| `desktop.yml` | Windows zip + MSI, macOS dmg (arm64, x86_64), Linux AppImage/deb/rpm, and the server edition (`fbadmin-server` MSI, deb, rpm), attached to the release with `SHA256SUMS` and build provenance |
 
 `release.yml` refuses to publish when the tag does not match `__version__`.
 
@@ -180,6 +180,58 @@ auto-updater only picks `fbadmin-<version>-…` packages, never the server ones.
 
 See [Deployment](admin/deployment.md). CI runs `helm lint` and `helm template` with server
 mode and ingress enabled.
+
+## Verifying a release
+
+Every release can be traced back to the commit and workflow run that built it. Nothing needs a
+key from us: the signatures are keyless (Sigstore), tied to this repository's workflows.
+
+| What | Provenance | SBOM |
+|---|---|---|
+| PyPI sdist and wheel | GitHub attestation (`release.yml`), and PyPI's own attestations from trusted publishing | `firebird-admin-X.Y.Z.python.cdx.json` and `firebird-admin-X.Y.Z.web-ui.cdx.json` on the GitHub Release, the Python one also attested |
+| Docker image | GitHub attestation and a cosign signature (`docker.yml`), BuildKit provenance | BuildKit SBOM in the image index |
+| Installers (desktop and server) | GitHub attestation over everything in `SHA256SUMS` (`desktop.yml`) | none of their own (see below) |
+
+**PyPI package or installer** (needs the [GitHub CLI](https://cli.github.com/)):
+
+```bash
+pip download --no-deps firebird-admin==2.8.0          # or download a file from the GitHub Release
+gh attestation verify firebird_admin-2.8.0-py3-none-any.whl --repo mariuz/fbadmin
+gh attestation verify fbadmin-server-2.8.0-x64.msi --repo mariuz/fbadmin
+sha256sum --check --ignore-missing SHA256SUMS          # installers: the published checksums
+```
+
+PyPI shows the same publisher on each file's page (*Provenance*: repository `mariuz/fbadmin`,
+workflow `release.yml`, environment `pypi`).
+
+**Docker image:**
+
+```bash
+gh attestation verify oci://ghcr.io/mariuz/fbadmin:2.8.0 --repo mariuz/fbadmin
+cosign verify ghcr.io/mariuz/fbadmin:2.8.0 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity-regexp '^https://github\.com/mariuz/fbadmin/\.github/workflows/docker\.yml@refs/tags/v'
+docker buildx imagetools inspect ghcr.io/mariuz/fbadmin:2.8.0 --format '{{ json .SBOM }}'
+```
+
+`:edge` (the latest `main`) is signed too, by `docker.yml@refs/heads/main`.
+
+**SBOMs:** the Python SBOM lists what `pip install firebird-admin` installs on Linux with
+Python 3.12 (other platforms and Python versions can differ slightly, e.g. Windows-only
+packages); the web UI SBOM lists the npm packages bundled into the UI. Feed them to a scanner,
+e.g. `osv-scanner scan --sbom firebird-admin-2.8.0.python.cdx.json`. `scripts/sbom.sh` makes them
+locally after `scripts/build-dist.sh`. The desktop and server installers bundle the same Python
+and npm packages plus a Python runtime (and, in the desktop builds, the Firebird client
+library); they have no SBOM of their own yet. Code signing of the installers is still to come
+(see the roadmap, *Ongoing*).
+
+**Dependency audit:** the *Dependency audit* workflow (`dependencies.yml`) runs `pip-audit` over
+everything `pip install firebird-admin[ai,ldap,legacy-auth,desktop]` installs and `npm audit`
+over the web UI, the VS Code extension and the e2e tests, on every push, every pull request
+and weekly; on pull requests, *dependency review* also refuses newly added dependencies with
+known vulnerabilities. Dependabot (`.github/dependabot.yml`) proposes updates of the GitHub
+Actions, npm packages and the Docker base image weekly, grouped. How to report a vulnerability
+in fbadmin: [SECURITY.md](https://github.com/mariuz/fbadmin/blob/main/SECURITY.md).
 
 ## Documentation site
 

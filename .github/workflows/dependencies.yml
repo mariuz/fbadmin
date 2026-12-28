@@ -1,0 +1,73 @@
+# Dependency audit: known vulnerabilities in what fbadmin installs and bundles.
+#   * Python: every package `pip install firebird-admin[ai,ldap,legacy-auth,desktop]` brings on Linux,
+#     checked with pip-audit against the PyPI / OSV advisory database.
+#   * npm: the web UI's runtime packages (bundled into the wheel) and the VS Code extension's,
+#     with npm audit; the e2e tests' packages too, high severity and above.
+#   * Pull requests: dependency-review fails on a newly added dependency with a known
+#     vulnerability (moderate and above).
+# Weekly as well, since advisories appear without any change here. docs/PACKAGING.md.
+name: Dependency audit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "41 5 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Python packages (pip-audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install fbadmin with every extra into a fresh venv
+        run: |
+          python -m venv "$RUNNER_TEMP/app"
+          "$RUNNER_TEMP/app/bin/pip" install --quiet "./backend[ai,ldap,legacy-auth,desktop]"
+          "$RUNNER_TEMP/app/bin/pip" freeze --exclude-editable | grep -iv '^firebird-admin' > "$RUNNER_TEMP/requirements.txt"
+          cat "$RUNNER_TEMP/requirements.txt"
+      - name: pip-audit
+        run: |
+          pip install --quiet pip-audit
+          pip-audit --requirement "$RUNNER_TEMP/requirements.txt" --no-deps --disable-pip \
+            --progress-spinner off --desc on --format markdown | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[0]}"
+
+  npm:
+    name: npm packages (npm audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: npm audit
+        run: |
+          status=0
+          for spec in "frontend --omit=dev" "vscode-extension --omit=dev" "e2e --audit-level=high"; do
+            read -r dir args <<< "$spec"
+            echo "::group::$dir"
+            # shellcheck disable=SC2086 # $args holds the options, one word each
+            (cd "$dir" && npm audit $args) || status=1
+            echo "::endgroup::"
+          done
+          exit $status
+
+  review:
+    name: New dependencies (dependency review)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: moderate
+          comment-summary-in-pr: never

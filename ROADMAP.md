@@ -12,7 +12,7 @@ scope.
 
 **Status:** milestones 0.1 to 2.0, the engineering backlog and the phone and tablet layout are
 implemented and verified in CI against real services, Firebird 6 against its newest 6.0 build (the
-switch to the 6.0 final image is the last item, under Ongoing). Milestone 2.2 is done and 2.3 lacks only push notifications; milestones 2.4, 2.5 and 2.7 are done; milestones 2.1, 2.6, 2.8 and 3.0 below are planned. The current release is **2.7.2** ([release notes](docs/release-notes/v2.7.2.md)): on
+switch to the 6.0 final image is the last item, under Ongoing). Milestone 2.2 is done and 2.3 lacks only push notifications; milestones 2.4, 2.5, 2.7 and 2.8 are done; milestones 2.1, 2.6 and 3.0 below are planned. The current release is **2.7.2** ([release notes](docs/release-notes/v2.7.2.md)): on
 [PyPI](https://pypi.org/project/firebird-admin/) (`pip install firebird-admin`), on
 [GitHub Releases](https://github.com/mariuz/fbadmin/releases) with desktop installers for Windows,
 macOS and Linux, as a Docker image, and documented at https://mariuz.github.io/fbadmin/.
@@ -246,7 +246,7 @@ Also fixed in this milestone:
 - ✅ **firebirdsql 1.5.1:** required (`firebirdsql>=1.5.1`); the workarounds for 1.5.0 (parameter description assert, prepared `rowcount`, the wire compression packet reader in `security/wirecompat.py`) are removed, as 1.5.1 carries the upstream fixes ([nakagami/pyfirebirdsql#144](https://github.com/nakagami/pyfirebirdsql/pull/144), [#145](https://github.com/nakagami/pyfirebirdsql/pull/145)); benchmarks rerun: rows, BLOBs and backups 1.7 to 50 times faster than 1.5.0 ([docs/DRIVERS.md](docs/DRIVERS.md#firebirdsql-151))
 - ⬜ **Revisit the *Automatic* driver choice with benchmarks:** with firebirdsql 1.5.1 the pure-Python driver fetches rows faster than the native one on Firebird 4+, while BLOBs and backups stay much faster natively; decide from measurements whether Automatic stays native everywhere
 - ✅ **Prepared statements in fbadmin's loops:** grid edits and data compare scripts prepare each statement shape once (`fbadmin/prepared.py`), like imports, copy data, the data generator and anonymised copies already did: 1.6× faster per statement with firebirdsql through a simulated network (the native driver already reused repeated SQL text); `rowcount` after a prepared execute is patched in firebirdsql 1.5.0, as grid edits and data compare rely on it ([docs/DRIVERS.md](docs/DRIVERS.md#prepared-statements-in-fbadmins-loops))
-- ⬜ **Supply-chain hardening:** an SBOM for each package, signed container images and build provenance (attestations), dependency scanning in CI, and a security policy (`SECURITY.md` for reporting vulnerabilities)
+- ✅ **Supply-chain hardening:** CycloneDX SBOMs of the Python package and the web UI on each release (the Docker image has BuildKit's), signed build provenance (GitHub attestations) for the PyPI files, the installers and the image, a cosign-signed image, a dependency audit (pip-audit, npm audit, dependency review) on every push and weekly, Dependabot for actions, npm and the base image, and a security policy ([SECURITY.md](SECURITY.md), [verifying a release](docs/PACKAGING.md#verifying-a-release))
 
 ## Milestone 2.2 — Operations ✅
 
@@ -332,7 +332,7 @@ Also fixed in this milestone:
 - ✅ **Screenshot check in CI:** a weekly job regenerates the documentation screenshots (`E2E_SHOTS`) twice and opens a pull request when they changed, leaving out the pixels that differ between the two runs; `shot()` shows fixed dates and times ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md))
 - ✅ **Concurrency stress test for the native driver:** disconnect, cancel, close and drop while fetching, in a loop, to catch use-after-free crashes early (`tests/test_native_stress.py`, in the native-driver CI jobs; see [DRIVERS.md](docs/DRIVERS.md#tests-and-ci))
 
-## Milestone 2.8 — Reach and integrations ⬜
+## Milestone 2.8 — Reach and integrations ✅
 
 - ✅ **SSH tunnel per server:** reach a Firebird server whose port is only open to its own host, or behind a bastion, with a password, a private key or the SSH agent (desktop mode); the host key is pinned at the first connection and checked afterwards; secrets are stored like Firebird passwords (vault, per user for shared servers); both drivers, the services API and the command-line tool go through it ([docs/CONNECTIONS.md](docs/CONNECTIONS.md#ssh-tunnels))
 - ✅ **MCP server:** AI assistants list servers and objects, read DDL and plans and run SQL through fbadmin: `POST /api/mcp` (Streamable HTTP, API token in server mode) and `fbadmin mcp` (stdio, local or forwarding to a server); every tool call goes through the REST API with the caller's permissions, hidden objects and audit log; SQL runs in a read-only transaction unless `FBADMIN_MCP_WRITES=1` ([docs/MCP.md](docs/MCP.md))

@@ -699,6 +699,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write       # Sigstore signing of the attestation
+      attestations: write
     steps:
       - uses: actions/download-artifact@v7
         with:
@@ -709,6 +711,10 @@ jobs:
       - name: SHA256SUMS
         working-directory: packages
         run: sha256sum fbadmin-* fbadmin_* > SHA256SUMS && cat SHA256SUMS
+      # one signed provenance statement for every package listed in SHA256SUMS: gh attestation verify
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-checksums: packages/SHA256SUMS
       - uses: softprops/action-gh-release@v3
         with:
           files: packages/*
