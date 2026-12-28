@@ -277,28 +277,57 @@ scripts/embedded-test-setup.sh       # Firebird 5 client library → build/fireb
 
 ### What the numbers say
 
-These are firebirdsql 1.5.1 numbers; the older ones are compared below
-([1.5.0 with 1.4.7](#firebirdsql-150-compared-with-147), [1.5.1 with 1.5.0](#firebirdsql-151)).
+These are firebirdsql 1.5.2 and firebird-driver 2.1.2 numbers (December 2026); the older
+ones are compared below ([1.5.0 with 1.4.7](#firebirdsql-150-compared-with-147),
+[1.5.1 with 1.5.0](#firebirdsql-151)). The previous run, with firebirdsql 1.5.1 and
+firebird-driver 2.0.3, was on a slower machine, so compare the ratios, not the milliseconds.
+Most moved by 15% or less; the clear change is on Firebird 4, where firebirdsql's lead in row
+fetches is smaller (0.63 instead of 0.45 times the native time) and native's lead for BLOBs and
+backups is larger.
 
-- **Row fetches are now faster with firebirdsql on Firebird 4+:** 0.45 to 0.73 times the native
-  time. On Firebird 3 native is still 1.2 to 1.4 times faster. Both drivers are CPU-bound in
-  Python here, the native one in firebird-driver's ctypes value conversion, which costs more
-  than firebirdsql's parser now does. fbadmin's adapter costs little: the "without fbadmin's
-  adapter" rows are 1 to 11% faster.
+- **Row fetches are faster with firebirdsql on Firebird 4+:** 0.62 to 0.65 times the native
+  time. On Firebird 3 native is 1.3 times faster. Both drivers are CPU-bound in Python here,
+  the native one in firebird-driver's ctypes value conversion. fbadmin's adapter costs little
+  (the "without fbadmin's adapter" rows).
 - **Parameterized inserts are faster with firebirdsql** everywhere: 0.53 to 0.64 times the
-  native time. firebird-driver's input conversion is not cheap, and firebirdsql 1.5.1 sends
-  the execute and its follow-up requests in one round trip.
-- **Metadata load costs the same** (0.76 to 1.01 times). It is many small queries.
-- **Small round trips are still 3.3 to 4.8 times faster natively.** About 0.23 to 0.29 ms
-  instead of 0.85 to 1.1 ms per query.
-- **BLOBs and backups are still faster natively:** BLOBs 2.2 to 12 times on Firebird 4+ (13 to
-  24 times on Firebird 3, where both use Arc4), backup streaming 1.3 to 3.3 times. Wire
-  encryption is done in Python by firebirdsql; 1.5.1 made it much cheaper, but for bulk bytes
-  C still wins.
-- **Connects cost the same** (22 to 28 ms, 51 to 81 ms on the Firebird 6 snapshot), dominated
+  native time.
+- **Metadata load costs the same** (0.84 to 1.05 times). It is many small queries.
+- **Small round trips are 3.8 to 4.4 times faster natively:** about 0.15 to 0.18 ms instead
+  of 0.58 to 0.80 ms per query.
+- **BLOBs and backups are faster natively:** BLOBs 4.4 to 10 times on Firebird 4+ (8.6 to 15
+  times on Firebird 3, where both use Arc4), backup streaming 1.9 to 2.8 times, using 7 to 18
+  times less client CPU (firebirdsql does the wire encryption in Python).
+- **Connects cost the same** (15 to 19 ms, about 40 ms on the Firebird 6 snapshot), dominated
   by the server's authentication (SRP).
-- **Both drivers used the same cipher** in this run: ChaCha64 on Firebird 4+ (the client library
-  used now has the ChaCha plugin, like the file sets fbadmin ships), Arc4 on Firebird 3.
+
+### Should Automatic stay native? Yes (December 2026)
+
+*Automatic* picks the native driver whenever a Firebird 4+ client library is available
+([Automatic selection](#automatic-selection-the-default)). The question was whether, now that
+firebirdsql fetches rows faster on Firebird 4+, it should prefer firebirdsql there. It stays
+native, for these reasons (times on Firebird 5 from the table below):
+
+- **What users wait for is mostly small queries and short pages, where the difference does not
+  show or favours native.** The Query Tool shows 1,000 rows at a time (`FBADMIN_MAX_ROWS`) and
+  table data 100: a 1,000-row page takes about 35 ms with firebirdsql and 56 ms natively, while
+  every statement's round trips cost about 0.6 ms with firebirdsql and 0.15 ms natively.
+  Loading the object tree and properties costs the same with both.
+- **Where native wins, it wins by far more, and in absolute time.** A 10 MB BLOB reads in
+  65 ms instead of 0.62 s; a backup or a backup download streams about twice as fast (a 10 GB
+  backup: roughly 7 instead of 15 minutes, extrapolated). Restores go through the same
+  Services API path; they were not measured separately.
+- **Client CPU in server mode.** For bytes (BLOBs, backups) firebirdsql uses 7 to 18 times the
+  CPU, in Python, holding the interpreter lock that the other requests of the
+  same fbadmin process wait for.
+- **Where firebirdsql wins it is by 1.5 to 1.9 times, in long jobs that are not interactive:**
+  exporting or *Fetch all* of a very large result without BLOB columns (a million rows: roughly
+  36 instead of 56 seconds) and bulk inserts (*Copy data*, imports).
+
+The same applies with a Firebird 3 client, where Automatic already uses firebirdsql for the
+type reasons above; with a Firebird 3 *server* and a Firebird 4+ client, native is faster in
+everything except inserts and metadata. Anyone whose work is mostly very large exports can
+choose firebirdsql in the settings panel ([Choosing and configuring](#choosing-and-configuring)).
+The roadmap keeps a faster native row fetch as an idea, which would remove the one gap.
 
 ### firebirdsql 1.5.0 compared with 1.4.7
 
@@ -451,24 +480,24 @@ data compare scripts rely on the count to notice rows changed by someone else.
 
 ### Results
 
-Environment: Python 3.13.16, Linux-6.18.44-fc-v378-x86_64-with-glibc2.39, 4 CPUs; firebirdsql 1.5.1; firebird-driver 2.0.3 with libfbclient Firebird 5.0 (LI-V6.3.4.1812). Median of 5 runs after 1 warm-up (min–max in brackets); times in ms, lower is better. *ratio* = firebirdsql time / native time.
+Environment: Python 3.13.18, Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39, 4 CPUs; firebirdsql 1.5.2; firebird-driver 2.1.2 with libfbclient Firebird 5.0 (LI-V6.3.4.1812). Median of 5 runs after 1 warm-up (min–max in brackets); times in ms, lower is better. *ratio* = firebirdsql time / native time. Firebird 3 from one run of all four servers; Firebird 4, 5 and 6 from a second run with the same versions, after giving the client copy its `plugins.conf` (without it the native driver negotiated ChaCha instead of ChaCha64 on Firebird 4+; the shipped file sets include it). Both runs were on the same machine on 28 December 2026.
 
 #### Firebird 3.0.14 (port 3053)
 
 | Test | firebirdsql | native | ratio | firebirdsql CPU | native CPU |
 |---|---:|---:|---:|---:|---:|
-| connect + attach + detach | 26.0 (22.5–30.6) | 27.5 (22.9–29.8) | 0.94× | 5.1 | 5.3 |
-| round trip ×1000 | 1,118 (973–1,119) | 234 (199–268) | 4.78× | 587 | 91.6 |
-| fetch 10,000 rows | 529 (456–603) | 367 (288–465) | 1.44× | 508 | 360 |
-| fetch 100,000 rows | 4,576 (4,468–4,889) | 3,717 (3,402–4,218) | 1.23× | 4,326 | 3,671 |
-| fetch 100,000 rows, firebird-driver without fbadmin's adapter | | 3,748 (3,290–4,156) | | | 3,660 |
-| insert 5,000 rows (params) | 2,643 (2,596–2,685) | 4,247 (4,061–4,801) | 0.62× | 1,428 | 2,498 |
-| BLOB write 1 MB | 280 (223–296) | 22.2 (19.8–22.8) | 12.60× | 209 | 6.9 |
-| BLOB read 1 MB | 254 (227–308) | 12.0 (10.9–15.8) | 21.15× | 224 | 5.6 |
-| BLOB write 10 MB | 2,805 (2,736–3,038) | 213 (197–290) | 13.15× | 2,364 | 65.8 |
-| BLOB read 10 MB | 2,399 (2,373–2,481) | 98.7 (91.5–106) | 24.31× | 2,194 | 53.2 |
-| metadata load (352 objects) | 2,680 (2,528–2,731) | 2,697 (2,580–2,833) | 0.99× | 1,371 | 1,277 |
-| backup stream to local file | 2,763 (2,716–2,883) | 831 (741–872) | 3.32× | 1,982 | 76.7 |
+| connect + attach + detach | 18.4 (17.2–19.5) | 19.4 (18.1–28.6) | 0.95× | 3.9 | 4.4 |
+| round trip ×1000 | 670 (622–741) | 159 (156–173) | 4.20× | 373 | 65.5 |
+| fetch 10,000 rows | 267 (248–279) | 207 (202–213) | 1.29× | 251 | 204 |
+| fetch 100,000 rows | 2,787 (2,758–2,848) | 2,166 (2,142–2,203) | 1.29× | 2,640 | 2,162 |
+| fetch 100,000 rows, firebird-driver without fbadmin's adapter | | 2,138 (2,071–2,228) | | | 2,133 |
+| insert 5,000 rows (params) | 1,608 (1,548–1,659) | 2,966 (2,903–3,244) | 0.54× | 868 | 1,589 |
+| BLOB write 1 MB | 170 (161–186) | 19.7 (18.0–21.5) | 8.60× | 137 | 7.4 |
+| BLOB read 1 MB | 154 (149–159) | 15.6 (11.1–17.6) | 9.90× | 137 | 6.6 |
+| BLOB write 10 MB | 1,593 (1,565–1,621) | 151 (136–156) | 10.56× | 1,332 | 61.8 |
+| BLOB read 10 MB | 1,558 (1,523–1,598) | 107 (97.1–131) | 14.51× | 1,391 | 56.5 |
+| metadata load (352 objects) | 2,097 (2,007–2,154) | 2,498 (2,326–2,584) | 0.84× | 959 | 1,094 |
+| backup stream to local file | 1,763 (1,756–1,927) | 635 (619–699) | 2.78× | 1,193 | 67.3 |
 
 Backup size 9.2 MB. Wire: firebirdsql: encrypted=TRUE, compressed=FALSE; native: encrypted=TRUE, compressed=FALSE.
 
@@ -478,18 +507,18 @@ Correctness: 8 of 8 type groups serialize identically.
 
 | Test | firebirdsql | native | ratio | firebirdsql CPU | native CPU |
 |---|---:|---:|---:|---:|---:|
-| connect + attach + detach | 25.8 (21.9–38.1) | 24.0 (18.7–26.7) | 1.07× | 5.0 | 3.9 |
-| round trip ×1000 | 939 (890–998) | 289 (258–329) | 3.25× | 481 | 106 |
-| fetch 10,000 rows | 667 (613–714) | 1,221 (1,063–1,387) | 0.55× | 617 | 1,215 |
-| fetch 100,000 rows | 5,873 (5,713–6,270) | 12,970 (10,781–13,591) | 0.45× | 5,548 | 12,823 |
-| fetch 100,000 rows, firebird-driver without fbadmin's adapter | | 11,590 (10,783–12,077) | | | 11,280 |
-| insert 5,000 rows (params) | 2,940 (2,574–3,058) | 5,520 (5,184–6,482) | 0.53× | 1,404 | 3,003 |
-| BLOB write 1 MB | 115 (89.1–137) | 51.9 (42.4–58.5) | 2.22× | 72.9 | 10.0 |
-| BLOB read 1 MB | 89.2 (73.5–108) | 18.8 (15.6–24.3) | 4.75× | 72.8 | 7.4 |
-| BLOB write 10 MB | 967 (931–1,094) | 262 (220–306) | 3.69× | 632 | 76.0 |
-| BLOB read 10 MB | 1,035 (814–1,098) | 123 (120–164) | 8.43× | 834 | 62.5 |
-| metadata load (352 objects) | 2,455 (2,444–2,592) | 3,221 (2,622–5,112) | 0.76× | 1,146 | 1,493 |
-| backup stream to local file | 1,944 (1,850–2,031) | 1,512 (1,167–1,748) | 1.29× | 906 | 136 |
+| connect + attach + detach | 18.7 (16.3–22.6) | 18.9 (17.3–21.6) | 0.99× | 4.1 | 3.2 |
+| round trip ×1000 | 800 (672–830) | 181 (167–190) | 4.43× | 360 | 71.0 |
+| fetch 10,000 rows | 369 (363–380) | 585 (564–600) | 0.63× | 350 | 581 |
+| fetch 100,000 rows | 3,656 (3,486–3,660) | 5,782 (5,767–6,116) | 0.63× | 3,492 | 5,767 |
+| fetch 100,000 rows, firebird-driver without fbadmin's adapter | | 6,801 (5,589–6,833) | | | 5,564 |
+| insert 5,000 rows (params) | 1,534 (1,458–1,582) | 2,882 (2,772–3,019) | 0.53× | 791 | 1,488 |
+| BLOB write 1 MB | 73.7 (70.9–78.0) | 16.2 (13.0–18.5) | 4.54× | 48.5 | 5.0 |
+| BLOB read 1 MB | 67.4 (61.7–68.7) | 8.7 (8.0–9.8) | 7.78× | 52.5 | 4.4 |
+| BLOB write 10 MB | 702 (669–743) | 110 (106–128) | 6.37× | 473 | 48.2 |
+| BLOB read 10 MB | 669 (650–692) | 67.4 (63.5–74.1) | 9.93× | 539 | 37.3 |
+| metadata load (352 objects) | 1,958 (1,850–2,031) | 2,067 (2,023–2,088) | 0.95× | 841 | 920 |
+| backup stream to local file | 1,528 (1,484–1,548) | 816 (782–830) | 1.87× | 681 | 76.5 |
 
 Backup size 13.2 MB. Wire: firebirdsql: encrypted=TRUE (ChaCha64), compressed=FALSE; native: encrypted=TRUE (ChaCha64), compressed=FALSE.
 
@@ -499,18 +528,18 @@ Correctness: 12 of 12 type groups serialize identically.
 
 | Test | firebirdsql | native | ratio | firebirdsql CPU | native CPU |
 |---|---:|---:|---:|---:|---:|
-| connect + attach + detach | 24.2 (21.2–28.9) | 21.9 (19.0–27.0) | 1.10× | 5.1 | 3.8 |
-| round trip ×1000 | 900 (804–929) | 266 (226–299) | 3.39× | 492 | 108 |
-| fetch 10,000 rows | 716 (524–755) | 986 (871–1,027) | 0.73× | 637 | 970 |
-| fetch 100,000 rows | 6,116 (6,110–6,607) | 10,343 (10,290–10,665) | 0.59× | 5,816 | 10,150 |
-| fetch 100,000 rows, firebird-driver without fbadmin's adapter | | 10,024 (9,031–10,300) | | | 9,430 |
-| insert 5,000 rows (params) | 2,789 (2,693–2,926) | 4,326 (4,163–4,685) | 0.64× | 1,417 | 2,557 |
-| BLOB write 1 MB | 118 (82.2–123) | 24.5 (23.0–26.6) | 4.80× | 76.0 | 6.0 |
-| BLOB read 1 MB | 112 (81.5–122) | 12.4 (11.5–13.3) | 9.06× | 86.8 | 7.1 |
-| BLOB write 10 MB | 1,012 (973–1,131) | 203 (192–221) | 4.99× | 664 | 75.0 |
-| BLOB read 10 MB | 955 (852–1,120) | 103 (88.0–141) | 9.25× | 764 | 51.2 |
-| metadata load (352 objects) | 2,044 (2,016–2,115) | 2,030 (1,972–2,117) | 1.01× | 1,142 | 1,172 |
-| backup stream to local file | 1,628 (1,554–1,659) | 724 (694–768) | 2.25× | 926 | 102 |
+| connect + attach + detach | 17.1 (15.6–18.0) | 14.6 (14.0–17.5) | 1.17× | 4.0 | 2.8 |
+| round trip ×1000 | 580 (550–644) | 153 (152–167) | 3.79× | 324 | 62.3 |
+| fetch 10,000 rows | 349 (348–364) | 563 (552–583) | 0.62× | 332 | 560 |
+| fetch 100,000 rows | 3,654 (3,643–3,743) | 5,607 (5,496–5,622) | 0.65× | 3,493 | 5,593 |
+| fetch 100,000 rows, firebird-driver without fbadmin's adapter | | 5,700 (5,564–5,706) | | | 5,360 |
+| insert 5,000 rows (params) | 1,580 (1,554–1,659) | 2,653 (2,452–2,798) | 0.60× | 814 | 1,430 |
+| BLOB write 1 MB | 79.4 (76.3–80.4) | 12.3 (10.9–13.9) | 6.46× | 50.1 | 4.8 |
+| BLOB read 1 MB | 68.7 (64.7–71.4) | 7.2 (7.1–7.6) | 9.57× | 52.0 | 4.0 |
+| BLOB write 10 MB | 777 (732–811) | 103 (98.8–107) | 7.54× | 510 | 43.8 |
+| BLOB read 10 MB | 619 (603–632) | 64.9 (64.7–68.0) | 9.53× | 503 | 37.7 |
+| metadata load (352 objects) | 1,210 (1,164–1,287) | 1,334 (1,301–1,380) | 0.91× | 713 | 754 |
+| backup stream to local file | 1,149 (1,127–1,163) | 553 (524–557) | 2.08× | 623 | 73.8 |
 
 Backup size 13.1 MB. Wire: firebirdsql: encrypted=TRUE (ChaCha64), compressed=FALSE; native: encrypted=TRUE (ChaCha64), compressed=FALSE.
 
@@ -520,18 +549,18 @@ Correctness: 12 of 12 type groups serialize identically.
 
 | Test | firebirdsql | native | ratio | firebirdsql CPU | native CPU |
 |---|---:|---:|---:|---:|---:|
-| connect + attach + detach | 68.4 (51.0–81.1) | 57.2 (51.1–73.0) | 1.20× | 6.3 | 4.5 |
-| round trip ×1000 | 850 (776–887) | 227 (217–283) | 3.74× | 488 | 90.6 |
-| fetch 10,000 rows | 587 (477–627) | 1,026 (869–1,079) | 0.57× | 567 | 1,018 |
-| fetch 100,000 rows | 6,541 (5,444–6,918) | 10,940 (9,334–11,185) | 0.60× | 6,275 | 10,852 |
-| fetch 100,000 rows, firebird-driver without fbadmin's adapter | | 9,763 (9,554–10,928) | | | 9,337 |
-| insert 5,000 rows (params) | 2,760 (2,549–3,134) | 4,293 (4,246–4,511) | 0.64× | 1,406 | 2,490 |
-| BLOB write 1 MB | 120 (96.8–129) | 27.1 (24.4–29.9) | 4.42× | 58.3 | 8.1 |
-| BLOB read 1 MB | 105 (84.7–108) | 11.3 (9.6–19.1) | 9.32× | 82.6 | 5.4 |
-| BLOB write 10 MB | 1,119 (997–1,186) | 200 (190–205) | 5.59× | 672 | 61.4 |
-| BLOB read 10 MB | 1,061 (928–1,142) | 90.6 (85.8–107) | 11.71× | 869 | 56.9 |
-| metadata load (352 objects) | 2,794 (2,731–2,877) | 2,765 (2,710–2,821) | 1.01× | 1,239 | 1,241 |
-| backup stream to local file | 1,664 (1,558–1,738) | 762 (742–826) | 2.19× | 916 | 94.4 |
+| connect + attach + detach | 44.0 (40.6–58.4) | 40.5 (39.7–45.7) | 1.09× | 4.8 | 3.3 |
+| round trip ×1000 | 679 (589–716) | 165 (156–167) | 4.12× | 354 | 65.6 |
+| fetch 10,000 rows | 367 (363–394) | 566 (526–705) | 0.65× | 348 | 563 |
+| fetch 100,000 rows | 3,732 (3,696–3,995) | 5,902 (5,656–6,072) | 0.63× | 3,578 | 5,887 |
+| fetch 100,000 rows, firebird-driver without fbadmin's adapter | | 5,963 (5,847–6,286) | | | 5,691 |
+| insert 5,000 rows (params) | 1,911 (1,741–2,210) | 2,987 (2,845–3,273) | 0.64× | 920 | 1,548 |
+| BLOB write 1 MB | 92.1 (84.3–94.8) | 19.1 (17.3–21.9) | 4.81× | 52.5 | 6.0 |
+| BLOB read 1 MB | 71.6 (64.8–74.8) | 8.3 (8.1–8.6) | 8.58× | 54.7 | 4.3 |
+| BLOB write 10 MB | 764 (734–779) | 173 (154–180) | 4.42× | 493 | 51.8 |
+| BLOB read 10 MB | 652 (645–719) | 67.3 (65.4–68.1) | 9.68× | 532 | 38.7 |
+| metadata load (352 objects) | 2,539 (2,270–2,582) | 2,421 (2,352–2,441) | 1.05× | 1,006 | 991 |
+| backup stream to local file | 1,271 (1,257–1,279) | 664 (655–695) | 1.91× | 647 | 86.9 |
 
 Backup size 13.1 MB. Wire: firebirdsql: encrypted=TRUE (ChaCha64), compressed=FALSE; native: encrypted=TRUE (ChaCha64), compressed=FALSE.
 
