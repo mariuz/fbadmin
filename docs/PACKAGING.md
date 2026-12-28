@@ -230,7 +230,8 @@ everything `pip install firebird-admin[ai,ldap,legacy-auth,desktop]` installs an
 over the web UI, the VS Code extension and the e2e tests, on every push, every pull request
 and weekly; on pull requests, *dependency review* also refuses newly added dependencies with
 known vulnerabilities. Dependabot (`.github/dependabot.yml`) proposes updates of the GitHub
-Actions, npm packages and the Docker base image weekly, grouped. How to report a vulnerability
+Actions and npm packages weekly, grouped (the Docker base images and `@types/node` follow the
+supported runtimes and change by hand). How to report a vulnerability
 in fbadmin: [SECURITY.md](https://github.com/mariuz/fbadmin/blob/main/SECURITY.md).
 
 ## Documentation site

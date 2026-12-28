@@ -1,7 +1,9 @@
-# Weekly version updates, grouped so that each ecosystem opens at most one pull request a week.
+# Weekly version updates, grouped so that each ecosystem opens at most a pull request or two a week.
 # Python dependencies are ranges in backend/pyproject.toml, not pins, so there is nothing to bump:
-# the Dependency audit workflow (pip-audit) reports vulnerable versions instead. Security updates
-# (Settings -> Code security) open their own pull requests whatever this file says.
+# the Dependency audit workflow (pip-audit) reports vulnerable versions instead. The Docker base
+# images (python, node) and the Node.js version follow the runtimes fbadmin supports, so they change
+# deliberately, not here. Security updates (Settings -> Code security) open their own pull
+# requests whatever this file says.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -17,11 +19,12 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 3
+    ignore:
+      # the type definitions follow the Node.js version in use (22), not the newest one
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       minor-and-patch:
         update-types: [minor, patch]
-
-  - package-ecosystem: docker
-    directory: /
-    schedule:
-      interval: weekly
+      major:
+        update-types: [major]
