@@ -3,7 +3,7 @@
 
 # --- build the web UI -------------------------------------------------------
 # The UI is plain JS/CSS, so it is built once on the build host's platform.
-FROM --platform=$BUILDPLATFORM node:22-alpine AS ui
+FROM --platform=$BUILDPLATFORM node:26-alpine AS ui
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
