@@ -72,7 +72,7 @@ jobs:
           subject-name: ghcr.io/${{ github.repository_owner }}/fbadmin
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
-      - uses: sigstore/cosign-installer@v4
+      - uses: sigstore/cosign-installer@v4.1.4  # no major-version tag
         if: github.event_name != 'pull_request'
       - name: Sign the image (cosign, keyless)
         if: github.event_name != 'pull_request'
