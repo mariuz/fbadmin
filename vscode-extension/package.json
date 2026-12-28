@@ -200,7 +200,7 @@
     "test:vscode": "npm run build && node tests/e2e/run.cjs"
   },
   "devDependencies": {
-    "@types/node": "^20.11.0",
+    "@types/node": "^26.6.12",
     "@types/vscode": "~1.85.0",
     "@vscode/test-electron": "^2.5.2",
     "@vscode/vsce": "^3.2.0",
