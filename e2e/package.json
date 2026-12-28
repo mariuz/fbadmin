@@ -9,8 +9,8 @@
     "report": "playwright show-report"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.10.1",
-    "@playwright/test": "1.66.0",
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "1.66.1",
     "@types/node": "^22.10.0",
     "pixelmatch": "^7.2.0",
     "pngjs": "^7.0.0"
