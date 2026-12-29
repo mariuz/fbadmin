@@ -10,6 +10,8 @@ import { FB, clickTopbarButton } from "./fixtures";
  * here as a browser does, and the real service worker shows the notification and opens the alert.
  */
 test.describe.configure({ mode: "serial" });
+// the full browser: Playwright's default headless shell always reports Notification.permission "denied"
+test.use({ channel: "chromium" });
 
 const SERVER = "E2E Push";
 const keys = createECDH("prime256v1");
