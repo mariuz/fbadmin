@@ -1,4 +1,4 @@
-"""Alert delivery: SMTP email, Slack-compatible incoming webhooks and generic JSON webhooks."""
+"""Alert delivery: SMTP email, Slack-compatible incoming webhooks, generic JSON webhooks and push notifications."""
 
 from __future__ import annotations
 
@@ -110,7 +110,13 @@ def send_webhook(c: Channel, alert: dict) -> str:
     return _post(_s(c, "url"), body, headers)
 
 
-SENDERS = {"email": send_email, "slack": send_slack, "webhook": send_webhook}
+def send_push(c: Channel, alert: dict) -> str:
+    from . import webpush
+
+    return webpush.send_push(c.id, _s(c, "contact"), alert)
+
+
+SENDERS = {"email": send_email, "slack": send_slack, "webhook": send_webhook, "push": send_push}
 
 
 def send(c: Channel, alert: dict) -> str:

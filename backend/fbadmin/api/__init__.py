@@ -64,6 +64,7 @@ from . import unused_followup
 from . import readiness
 from . import result_export
 from . import resumable_uploads
+from . import alert_push
 
 ROUTERS: list[APIRouter] = [
     servers.router,
@@ -130,4 +131,5 @@ ROUTERS: list[APIRouter] = [
     readiness.router,
     result_export.router,
     resumable_uploads.router,
+    alert_push.router,
 ]

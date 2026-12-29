@@ -198,6 +198,9 @@ class Security:
         from ..fleet_filters import get_store as fleet_filters
 
         fleet_filters().forget_user(f"user:{user_id}")
+        from ..alerts.webpush import get_push_store
+
+        get_push_store().forget_user(user_id)
         self.db.delete_user(user_id)
         folder = self.state.store.user_path(user_id).parent
         self.state.store.drop_user(user_id)

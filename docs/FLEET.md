@@ -62,7 +62,7 @@ are deleted with the user.
 ## Weekly digest
 
 A **Digest** schedule ([Scheduled jobs](MAINTENANCE.md#scheduled-jobs)) sends one message per database to
-e-mail, Slack or webhook channels: what happened over the last 1, 7, 14 or 30 days. It covers:
+e-mail, Slack, webhook or push channels: what happened over the last 1, 7, 14 or 30 days. It covers:
 
 * the status of the database and its problems, as on this page;
 * the newest check-up, and the findings scheduled check-ups found new in the period;

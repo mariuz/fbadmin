@@ -8,6 +8,9 @@ from third-party servers: the web UI is served entirely by your fbadmin.
 
 - The Firebird servers you register, with the credentials you give.
 - In the desktop app: its own server on `127.0.0.1`.
+- **Only if you set them up**: the services you configure, such as alert channels, storage targets or the
+  AI assistant. [Push notifications](ALERTS.md#push-notifications) go through the browser vendor's push
+  service, encrypted so that only the device can read them.
 - **Only if you opt in**: the GitHub Releases API, to check for a newer version.
 
 ## The update check

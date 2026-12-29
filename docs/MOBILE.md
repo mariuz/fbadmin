@@ -85,7 +85,11 @@ its own window without the browser's address bar.
 - **iPhone and iPad (Safari):** tap Share, then **Add to Home Screen**.
 - **Android (Chrome):** open the browser menu, then **Add to Home screen** or **Install app**.
 
-fbadmin has **no service worker and no offline mode**. This is deliberate: it is a live
+From the home screen app you can also turn on [push notifications](ALERTS.md#push-notifications) for
+alerts, so the phone tells you when a backup failed or a database cannot be reached.
+
+fbadmin has **no offline mode**. The service worker that shows push notifications is only installed
+when you turn them on, and it caches nothing. This is deliberate: it is a live
 administration tool, and a cached page or cached numbers could show a database as healthy when it
 is not. Without a connection to the fbadmin server, the page does not load.
 

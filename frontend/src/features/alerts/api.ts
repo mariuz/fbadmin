@@ -1,6 +1,6 @@
 import { request, type Body } from "../../api";
 
-export type ChannelKind = "email" | "slack" | "webhook";
+export type ChannelKind = "email" | "slack" | "webhook" | "push";
 
 export interface Channel {
   id: string; name: string; kind: ChannelKind; enabled: boolean; created_at: number;

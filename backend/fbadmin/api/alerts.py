@@ -1,15 +1,16 @@
-"""Alerts API: channels (email, Slack, webhook), rules, history. Administrators only in server mode."""
+"""Alerts API: channels (email, Slack, webhook, push), rules, history. Administrators only in server mode."""
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any
 
 from fastapi import APIRouter
 from pydantic import BaseModel
 
 from ..alerts import checks
 from ..alerts.engine import get_engine
-from ..alerts.store import CONDITIONS, EVENTS, Channel, Rule, get_store
+from ..alerts.store import CONDITIONS, EVENTS, Channel, ChannelKind, Rule, get_store
+from ..alerts.webpush import get_push_store
 from ..security import runas
 from ..security.core import require_admin
 from ..serialize import to_json
@@ -19,14 +20,14 @@ router = APIRouter(prefix="/api/alerts", tags=["alerts"])
 
 class ChannelIn(BaseModel):
     name: str
-    kind: Literal["email", "slack", "webhook"]
+    kind: ChannelKind
     enabled: bool = True
     settings: dict[str, Any] = {}
 
 
 class ChannelUpdate(BaseModel):
     name: str | None = None
-    kind: Literal["email", "slack", "webhook"] | None = None
+    kind: ChannelKind | None = None
     enabled: bool | None = None
     settings: dict[str, Any] | None = None
 
@@ -98,6 +99,7 @@ def update_channel(channel_id: str, body: ChannelUpdate):
 def delete_channel(channel_id: str):
     require_admin()
     get_store().remove_channel(channel_id)
+    get_push_store().forget_channel(channel_id)
 
 
 @router.post("/channels/{channel_id}/test")

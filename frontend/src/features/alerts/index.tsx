@@ -1,5 +1,5 @@
 /**
- * Milestone 1.1 — alerts: email, Slack and webhook channels; rules for events (failed scheduled jobs,
+ * Milestone 1.1 — alerts: email, Slack, webhook and push notification channels; rules for events (failed scheduled jobs,
  * failed test restores, validation errors, failed uploads) and conditions checked on a database
  * (OAT gap, long transactions, replication lag, unreachable database); delivery history.
  */
@@ -13,6 +13,7 @@ import { IconActivity, IconPlay, IconPlus, IconRefresh, IconTrash } from "../../
 import { Section, useBusy } from "../maintenance/common";
 import { fmtTime } from "../maintenance/api";
 import { openIncident } from "../incident";
+import { PushSection } from "../alert-push";
 import { aapi, type AlertItem, type Channel, type ChannelKind, type EventInfo, type Rule } from "./api";
 
 const MASK = "********";
@@ -54,8 +55,9 @@ const FIELDS: Record<ChannelKind, Array<{ key: string; label: string; secret?: b
     { key: "url", label: N_("URL"), secret: true, placeholder: "https://example.com/fbadmin-alerts" },
     { key: "secret", label: N_("Signing secret (optional)"), secret: true },
   ],
+  push: [{ key: "contact", label: N_("Contact (optional)"), placeholder: "dba@example.com" }],
 };
-const KIND_LABEL: Record<ChannelKind, string> = { email: N_("Email (SMTP)"), slack: N_("Slack-compatible webhook"), webhook: N_("Webhook (JSON)") };
+const KIND_LABEL: Record<ChannelKind, string> = { email: N_("Email (SMTP)"), slack: N_("Slack-compatible webhook"), webhook: N_("Webhook (JSON)"), push: N_("Push notification") };
 
 interface ChannelForm { id?: string; name: string; kind: ChannelKind; enabled: boolean; settings: Record<string, string> }
 interface RuleForm {
@@ -66,6 +68,7 @@ interface RuleForm {
 function channelSummary(c: Channel): string {
   if (c.kind === "email") return `${c.settings.to ?? ""} · ${c.settings.host ?? ""}`;
   if (c.kind === "slack") return c.has_webhook_url ? t("webhook set") : "—";
+  if (c.kind === "push") return t("the devices below");
   return (c.has_url ? t("URL set") : "—") + (c.has_secret ? " · " + t("signed") : "");
 }
 
@@ -190,12 +193,15 @@ export function AlertsPanel(props: { visible: boolean; serverId?: string; dbId?:
           </div>
           {cform.kind === "slack" && <div className="hint">{t("Works with Slack, Mattermost, Rocket.Chat and other services that accept Slack-style incoming webhooks.")}</div>}
           {cform.kind === "webhook" && <div className="hint">{t("fbadmin POSTs the alert as JSON. With a signing secret, the X-Fbadmin-Signature header carries sha256=HMAC-SHA256(secret, body).")}</div>}
+          {cform.kind === "push" && <div className="hint">{t("Save, then turn the channel on in each browser or phone that should get its alerts. The contact (an e-mail address or https:// URL) goes to the push services, so they can reach you about problems.")}</div>}
           <div className="mt-row" style={{ marginTop: 12 }}>
             <button className="btn primary" disabled={busy || !cform.name} onClick={saveChannel}>{t("Save")}</button>
             <button className="btn" onClick={() => setCform(null)}>{t("Cancel")}</button>
           </div>
         </Section>
       )}
+
+      <PushSection channels={channels} onChanged={load} />
 
       <Section wide title={t("Alert rules")}
         hint={t("Event rules fire when fbadmin sees the event (a scheduled job, a test restore, a validation, an upload). Condition rules are checked on one database every minute; they alert when the condition starts, repeat after the cool-down while it lasts, and report when it clears.")}

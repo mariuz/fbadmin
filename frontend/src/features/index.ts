@@ -47,3 +47,4 @@ import "./saved-passwords";
 import "./inbox";
 import "./incident";
 import "./regression-explain";
+import "./alert-push";

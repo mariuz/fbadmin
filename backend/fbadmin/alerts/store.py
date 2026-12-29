@@ -22,7 +22,7 @@ from ..config import settings
 
 MASK = "********"
 
-ChannelKind = Literal["email", "slack", "webhook"]
+ChannelKind = Literal["email", "slack", "webhook", "push"]
 
 #: settings per channel kind: (name, required, secret)
 CHANNEL_FIELDS: dict[str, list[tuple[str, bool, bool]]] = {
@@ -31,6 +31,7 @@ CHANNEL_FIELDS: dict[str, list[tuple[str, bool, bool]]] = {
               ("to", True, False)],
     "slack": [("webhook_url", True, True)],
     "webhook": [("url", True, True), ("secret", False, True)],
+    "push": [("contact", False, False)],  # the devices are in webpush.py
 }
 
 #: event types: (id, kind, default threshold, description)
@@ -127,6 +128,10 @@ def _validate_channel(c: Channel) -> None:
         port = c.settings.get("port")
         if port not in (None, "") and not str(port).isdigit():
             raise ValueError("email channel: port must be a number")
+    if c.kind == "push" and not str(c.settings.get("contact") or "").startswith("env:"):
+        from .webpush import contact_uri
+
+        contact_uri(c.settings.get("contact"))
     for key in ("webhook_url", "url"):
         v = str(c.settings.get(key) or "")
         if v and not v.startswith("env:") and not v.startswith(("https://", "http://")):

@@ -7,7 +7,7 @@ falling behind, or a database cannot be reached. Open **🔔 Alerts** in the too
 
 Alerts have two parts:
 
-- **Channels** say where messages go: email, Slack or a webhook.
+- **Channels** say where messages go: email, Slack, a webhook or push notifications.
 - **Rules** say when to send and to which channels.
 
 ## Channels
@@ -17,6 +17,7 @@ Alerts have two parts:
 | Email (SMTP) | host, port, security (`starttls`, `ssl`, `none`), user name, password, from, to | `to` takes several addresses separated by commas. The default port is 587 for STARTTLS, 465 for SSL and 25 for plain SMTP. |
 | Slack-compatible webhook | incoming webhook URL | Works with Slack, Mattermost, Rocket.Chat and other services that accept Slack-style `{"text": …}` payloads. |
 | Webhook (JSON) | URL, optional signing secret | fbadmin POSTs the alert as JSON (see below). |
+| Push notification | optional contact | Notifications on phones and in browsers (see [Push notifications](#push-notifications)). |
 
 **Send test** delivers a test message right away and shows the error if delivery fails.
 
@@ -63,6 +64,46 @@ The headers are:
 - `X-Fbadmin-Signature`: sent when the channel has a signing secret. Its value is
   `sha256=<hex HMAC-SHA256 of the raw body, keyed with the secret>`. Check it on the receiving
   side before trusting the payload.
+
+### Push notifications
+
+A push channel sends alerts to phones and browsers as notifications, also while fbadmin is closed.
+
+1. Open **🔔 Alerts** on the phone or in the browser that should get them.
+2. Under **Push notifications**, choose **Notify this device** and allow notifications. The first
+   time, this also creates a channel named *Push notifications*.
+3. Tick the channel in your [rules](#rules), and use **Send test** to try it.
+
+Tapping a notification opens the database's [incident view](INCIDENT.md) at the time
+of the alert, or the Alerts tab when the alert is not about a database you can open.
+
+You can have several push channels, for example one for critical alerts and one for everything.
+Each device chooses its channels. The table lists every device with its last notification or error,
+and removes devices you no longer have.
+
+**Requirements**
+
+- Browsers allow push notifications only over **HTTPS**, or on `localhost`.
+- **iPhone and iPad** (16.4 or later): first [add fbadmin to the home screen](MOBILE.md#add-to-the-home-screen)
+  and open it from there.
+- The fbadmin server must reach the push services over HTTPS: `fcm.googleapis.com` (Chrome and
+  others), `updates.push.services.mozilla.com` (Firefox), `web.push.apple.com` (Safari) and
+  `*.notify.windows.com` (Edge on Windows). `HTTPS_PROXY` is respected.
+
+**What the push service sees.** The message is encrypted for the one browser that gets it
+([RFC 8291](https://www.rfc-editor.org/rfc/rfc8291)); the push service sees its size and time, and the
+channel's **contact**. That is an e-mail address or `https://` URL where the service's operators can
+reach you, and without one fbadmin sends its project page. The notification itself can appear on a
+locked screen: choose the rules with that in mind.
+
+**Limits.** The text is cut to 600 characters. A push service keeps a message for a device that is
+switched off for 24 hours.
+
+**Storage.** fbadmin's push keys and the devices are in `<data dir>/webpush.json` (file mode `0600`).
+Keep this file when you move the data directory: with new keys, every device has to be turned on
+again. A device whose browser turned notifications off is removed with the next message. In server
+mode a device belongs to the administrator who turned it on, and gets nothing while that account is
+disabled or no longer an administrator; deleting the account deletes its devices.
 
 ## Rules
 

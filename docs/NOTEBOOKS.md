@@ -86,6 +86,7 @@ with the kind *notebook*, where they can be edited, paused or run now.
    | e-mail | a summary and the first rows; the report as a `.md` attachment and, with **attach each result as CSV**, one CSV per result |
    | Slack | the summary and the first rows |
    | webhook | the `notebook.report` event with the report in `details.markdown` and a summary of the run |
+   | push notification | the title and the start of the summary |
 
 **When the report is sent:**
 

@@ -5,3 +5,4 @@
 .alerts .pill.al-info { color: var(--accent); border-color: var(--accent); }
 .alerts .small { font-size: 12px; }
 .al-channels { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.push-row { margin-bottom: 6px; }
