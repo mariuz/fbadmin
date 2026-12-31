@@ -12,7 +12,7 @@ scope.
 
 **Status:** milestones 0.1 to 2.0, the engineering backlog and the phone and tablet layout are
 implemented and verified in CI against real services, Firebird 6 against its newest 6.0 build (the
-switch to the 6.0 final image is the last item, under Ongoing). Milestones 2.2, 2.3, 2.4, 2.5, 2.7 and 2.8 are done; milestones 2.1, 2.6 and 3.0 below are planned. The current release is **2.7.2** ([release notes](docs/release-notes/v2.7.2.md)): on
+switch to the 6.0 final image is the last item, under Ongoing). Milestones 2.2, 2.3, 2.4, 2.5, 2.7 and 2.8 are done; milestones 2.1, 2.6 and 3.0 below are planned. The current release is **2.8.0** ([release notes](docs/release-notes/v2.8.0.md)): on
 [PyPI](https://pypi.org/project/firebird-admin/) (`pip install firebird-admin`), on
 [GitHub Releases](https://github.com/mariuz/fbadmin/releases) with desktop installers for Windows,
 macOS and Linux, as a Docker image, and documented at https://mariuz.github.io/fbadmin/.
@@ -342,6 +342,7 @@ Also fixed in this milestone:
 - ✅ **Schema lint:** tables without a primary key, redundant indices (Firebird indexes foreign keys itself, so the rule finds the extra index next to the one it made), foreign keys of another type than the referenced column, `CHAR` where `VARCHAR` fits, names that are or will become reserved words, names that need quotes; with the fix SQL; per database, per table (Lint tab) and in the check-up ([docs/SCHEMA_TOOLS.md](docs/SCHEMA_TOOLS.md#schema-lint))
 - ✅ **Point-in-time restore helper:** a wizard: choose a backup (or the latest one before a time), see the level chain behind it, restore it into a new file and register it; fbadmin keeps a copy of the nbackup history so it still works when the database is lost ([docs/MAINTENANCE.md](docs/MAINTENANCE.md#point-in-time-restore))
 - ✅ **VS Code extension:** a thin client to an fbadmin server: servers, databases and objects in a view, run the selection (or the editor) with results beside it and errors underlined, open DDL in the editor, autocommit or commit/rollback; API token in VS Code's secret storage for server mode; tested in VS Code stable and 1.85 against a real fbadmin ([docs/VSCODE.md](docs/VSCODE.md))
+- ✅ **Release 2.8.0:** push notifications for alerts, signed releases with SBOMs and provenance, and new driver benchmarks ([docs/release-notes/v2.8.0.md](docs/release-notes/v2.8.0.md))
 
 ## Milestone 3.0 — Teams and distribution ⬜
 
