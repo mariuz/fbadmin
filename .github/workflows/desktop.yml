@@ -62,11 +62,11 @@ jobs:
       WINDOWS_CERT_PFX: ${{ secrets.WINDOWS_CERT_PFX }}        # base64 of an Authenticode .pfx
       WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -281,7 +281,7 @@ jobs:
           curl -fsS http://127.0.0.1:5108/api/version | grep -q '"version"'
           kill %2 || true
           rpm -qip dist/packages/*.rpm && rpm -qlp dist/packages/*.rpm | grep -q /opt/fbadmin/fbadmin
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-${{ matrix.kind }}-${{ matrix.arch || 'x64' }}
           path: dist/packages/*
@@ -297,11 +297,11 @@ jobs:
       WINSW_VERSION: "2.12.0"
       WINSW_SHA256: "05B82D46AD331CC16BDC00DE5C6332C1EF818DF8CEEFCD49C726553209B3A0DA"
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -507,7 +507,7 @@ jobs:
           if (Test-Path "$env:ProgramFiles\fbadmin-server\fbadmin-server.exe") { throw "uninstall left the program behind" }
           if (Get-NetFirewallRule -DisplayName fbadmin -ErrorAction SilentlyContinue) { throw "the firewall rule is still there" }
           if (-not (Test-Path "$env:ProgramData\fbadmin\fbadmin.toml")) { throw "uninstall removed the settings" }
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-server-windows-x64
           path: dist/packages/*
@@ -517,11 +517,11 @@ jobs:
     name: Server deb/rpm (Linux x86_64, systemd)
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -599,7 +599,7 @@ jobs:
           test -f /etc/fbadmin/fbadmin.toml   # a config file: kept on remove (purge deletes it)
           rpm -qip dist/packages/fbadmin-server-*.rpm
           rpm -qlp dist/packages/fbadmin-server-*.rpm | grep -q /usr/lib/systemd/system/fbadmin.service
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-server-linux-x64
           path: dist/packages/*
@@ -614,8 +614,8 @@ jobs:
       options: --privileged
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - name: Wheel with the built UI
@@ -639,7 +639,7 @@ jobs:
         run: |
           v="${GITHUB_REF_NAME#v}"; [ "$GITHUB_REF_TYPE" = tag ] || v="0.0.0-dev"
           mkdir -p flatpak-out && cp fbadmin.flatpak "flatpak-out/fbadmin-${v}-x86_64.flatpak"
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-flatpak-x64
           path: flatpak-out/*
@@ -649,7 +649,7 @@ jobs:
     needs: server-linux
     runs-on: ubuntu-26.04
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: desktop-server-linux-x64
           path: packages
@@ -702,7 +702,7 @@ jobs:
       id-token: write       # Sigstore signing of the attestation
       attestations: write
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           pattern: desktop-*
           path: packages

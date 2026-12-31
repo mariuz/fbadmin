@@ -43,11 +43,11 @@ jobs:
         ports:
           - 3050:3050
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -132,7 +132,7 @@ jobs:
               --title "Docs: refresh screenshots" --body-file "$RUNNER_TEMP/body.md"; then
             echo "::warning::Pushed $branch but could not open a pull request: turn on 'Allow GitHub Actions to create and approve pull requests' (Settings → Actions → General), or open it by hand."
           fi
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: screenshots
