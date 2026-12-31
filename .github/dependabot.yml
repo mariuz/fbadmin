@@ -23,6 +23,8 @@ updates:
       # the type definitions follow the Node.js version in use (22), not the newest one
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # the API of the oldest VS Code the extension supports (engines.vscode): vsce refuses newer types
+      - dependency-name: "@types/vscode"
     groups:
       minor-and-patch:
         update-types: [minor, patch]

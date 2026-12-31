@@ -327,7 +327,7 @@ export default function App() {
     ? <button className="tb" onClick={() => setDialog(<PreferencesDialog />)}><span aria-hidden="true">⚙</span> {t("Preferences")}</button>
     : <button className="tb" title={t("Preferences")} aria-label={t("Preferences")} onClick={() => setDialog(<PreferencesDialog />)}>⚙</button>;
   const themeBtn = (labelled: boolean) => (
-    <button className="tb" title={t("Toggle theme")} aria-label={labelled ? undefined : t("Toggle theme")} onClick={() => setTheme(theme === "dark" ? "light" : theme === "light" ? "contrast" : theme === "contrast" ? "" : "dark")}>
+    <button className="tb" title={t("Toggle theme")} aria-label={labelled ? undefined : theme ? t("Toggle theme") : `${t("Toggle theme")}: ${t("auto")}`} onClick={() => setTheme(theme === "dark" ? "light" : theme === "light" ? "contrast" : theme === "contrast" ? "" : "dark")}>
       {theme === "dark" ? <IconMoon /> : theme === "light" ? <IconSun /> : theme === "contrast" ? <span style={{ fontWeight: 700 }}>◐</span> : <><IconSun /><span style={{ fontSize: 11 }}>{t("auto")}</span></>}
       {labelled && <> {t("Toggle theme")}</>}
     </button>
