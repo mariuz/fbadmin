@@ -28,7 +28,7 @@ ui="$out/firebird-admin-$version.web-ui.cdx.json"
 
 # the root components: the released version (pyproject.toml's is dynamic) and the package's name
 "$PY" - "$py" "$ui" "$version" <<'PY'
-import json, sys
+import json, sys, uuid
 py, ui, version = sys.argv[1:]
 for path, name in ((py, "firebird-admin"), (ui, "firebird-admin-web-ui")):
     with open(path) as f:
@@ -37,6 +37,14 @@ for path, name in ((py, "firebird-admin"), (ui, "firebird-admin-web-ui")):
     comp.update(name=name, version=version, purl=f"pkg:pypi/firebird-admin@{version}")
     if path == ui:
         comp["purl"] += "#frontend"
+    # --output-reproducible leaves the serial number out, but actions/attest-sbom refuses an SBOM without
+    # one: derive it from the content, so the same content still gives the same file
+    bom.pop("serialNumber", None)
+    digest = uuid.uuid5(uuid.NAMESPACE_URL, comp["purl"] + json.dumps(bom, sort_keys=True))
+    bom["serialNumber"] = f"urn:uuid:{digest}"
+    missing = [k for k in ("bomFormat", "specVersion", "serialNumber") if not bom.get(k)]
+    if missing:  # what actions/attest-sbom checks, and only on a release tag
+        sys.exit(f"{path}: {', '.join(missing)} missing")
     with open(path, "w") as f:
         json.dump(bom, f, indent=2)
         f.write("\n")
