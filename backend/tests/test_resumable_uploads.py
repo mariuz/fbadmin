@@ -103,7 +103,11 @@ def test_a_dropped_connection_keeps_what_arrived(client):
                 break
             time.sleep(0.1)
         assert st["offset"] == 400 and not st["complete"]
-        r = put(client, up["id"], 400, b"b" * 600)  # resumed from there
+        for _ in range(50):
+            r = put(client, up["id"], 400, b"b" * 600)  # resumed from there
+            if r.status_code != 409:  # the dropped request may still be syncing its bytes: retry, as the client does
+                break
+            time.sleep(0.1)
         assert r.json()["complete"]
         assert (RU.folder() / f"{up['id']}.part").read_bytes() == b"a" * 400 + b"b" * 600
     finally:
