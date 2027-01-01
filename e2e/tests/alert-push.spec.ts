@@ -101,11 +101,26 @@ async function deliver(data: string) {
   const cdp = await context.newCDPSession(page);
   const id = new Promise<string>((ok) => cdp.on("ServiceWorker.workerRegistrationUpdated", (e) => { if (e.registrations[0]) ok(e.registrations[0].registrationId); }));
   await cdp.send("ServiceWorker.enable");
+  // Wait until the service worker has shown it and only then list the notifications, once: Chromium drops a
+  // notification from the list for good when it is listed while being shown, so polling the list is flaky.
+  const worker = context.serviceWorkers()[0];
+  await worker.evaluate(() => {
+    const sw = self as unknown as { registration: ServiceWorkerRegistration; e2eShown?: Promise<void> };
+    sw.e2eShown = new Promise((done, failed) => {
+      sw.registration.showNotification = function (...args) {
+        delete (this as { showNotification?: unknown }).showNotification; // the browser's own again
+        const shown = this.showNotification(...args);
+        shown.then(done, failed);
+        return shown;
+      };
+    });
+  });
   await cdp.send("ServiceWorker.deliverPushMessage", { origin: new URL(page.url()).origin, registrationId: await id, data });
-  const shown = () => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => ({ title: n.title, body: n.body })));
-  await expect.poll(async () => (await shown()).length).toBeGreaterThan(0);
+  await worker.evaluate(() => (self as unknown as { e2eShown: Promise<void> }).e2eShown);
   await cdp.detach();
-  return (await shown())[0];
+  const list = await page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => ({ title: n.title, body: n.body })));
+  expect(list).toHaveLength(1);
+  return list[0];
 }
 
 /** Tap the notification. */
