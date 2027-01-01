@@ -30,11 +30,11 @@ jobs:
       id-token: write       # Sigstore signing of the attestations
       attestations: write   # stored with the repository: gh attestation verify
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -70,12 +70,12 @@ jobs:
         with:
           subject-path: dist/*
           sbom-path: ${{ steps.sbom.outputs.python }}
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: python-dist
           path: dist/
           if-no-files-found: error
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: sbom
           path: sbom/
@@ -92,7 +92,7 @@ jobs:
     permissions:
       id-token: write   # trusted publishing (OIDC), no API token stored
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: python-dist
           path: dist/
@@ -106,7 +106,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: docs/release-notes
       # hand-written notes in docs/release-notes/<tag>.md come first; GitHub's list of merged
@@ -117,11 +117,11 @@ jobs:
         run: |
           f="docs/release-notes/${GITHUB_REF_NAME}.md"
           if [ -f "$f" ]; then echo "path=$f" >> "$GITHUB_OUTPUT"; else echo "path=" >> "$GITHUB_OUTPUT"; fi
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: python-dist
           path: dist/
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: sbom
           path: sbom/
