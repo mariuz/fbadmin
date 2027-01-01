@@ -58,7 +58,7 @@ The SDK (`window.fbadmin`) provides:
 | `registry.registerDashboardSection({id, render(sel)})` | Sections on the database dashboard. |
 | `registry.registerTreeNodes({parent: "database", build(serverId, dbId)})` | Extra nodes in the tree under a database. |
 | `api`, `request(method, url, body?)` | The built-in API client, and a raw JSON request helper that handles the password prompt. |
-| `React` | The same React instance the UI uses. |
+| `React` | The same React instance the UI uses: React 19 since fbadmin 2.9 (18 before). Create elements with this instance; a bundled copy of an older React's JSX runtime makes elements that React 19 refuses. |
 | `t(text)`, `registerCatalog(code, name, messages)` | i18n: translate, or add a language. |
 | `getPrefs()` | The user's preferences. |
 
