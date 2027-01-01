@@ -202,9 +202,9 @@
   "devDependencies": {
     "@types/node": "^20.11.0",
     "@types/vscode": "~1.85.0",
-    "@vscode/test-electron": "^2.5.2",
-    "@vscode/vsce": "^3.2.0",
+    "@vscode/test-electron": "^4.0.0",
+    "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.24.0",
-    "typescript": "~5.6.0"
+    "typescript": "~7.1.2"
   }
 }
