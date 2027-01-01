@@ -80,35 +80,30 @@ export default function App() {
 
   const invalidate = useCallback((key: string) => setVersions((v) => ({ ...v, [key]: (v[key] ?? 0) + 1 })), []);
 
+  const tabsNow = useRef<WorkTab[]>([]);
+  tabsNow.current = tabs;
   const openTab = useCallback((t0: Omit<WorkTab, "id"> & { id?: string }) => {
     // tabs remember the Firebird 6 schema they were opened in
     const tab = { ...t0, schema: t0.schema ?? activeSchemaOf(t0.serverId, t0.dbId) };
-    // reuse an existing data/monitor/log tab for the same object
-    let id = tab.id;
-    setTabs((cur) => {
-      if (tab.kind !== "query") {
-        const reg = getTabKind(tab.kind);
-        const existing = cur.find((x) => x.kind === tab.kind && (reg?.same
-          ? reg.same(x, tab)
-          : x.serverId === tab.serverId && x.dbId === tab.dbId && x.name === tab.name && x.schema === tab.schema));
-        if (existing) {
-          id = existing.id;
-          // e.g. "Index advisor" on an open performance tab: pass the new props to the tab
-          if (tab.props && JSON.stringify(tab.props) !== JSON.stringify(existing.props)) {
-            return cur.map((x) => (x.id === existing.id ? { ...x, props: { ...x.props, ...tab.props } } : x));
-          }
-          return cur;
-        }
-      }
-      id = id ?? `tab${++tabSeq}`;
-      return [...cur, { ...tab, id } as WorkTab];
-    });
-    setTimeout(() => setActive(id!), 0);
+    // Reuse an existing data/monitor/log tab for the same object. Decided here, not inside setTabs():
+    // React may run that function after the timer below, which then would not know the tab's id.
+    const reg = tab.kind === "query" ? undefined : getTabKind(tab.kind);
+    const existing = tab.kind === "query" ? undefined : tabsNow.current.find((x) => x.kind === tab.kind && (reg?.same
+      ? reg.same(x, tab)
+      : x.serverId === tab.serverId && x.dbId === tab.dbId && x.name === tab.name && x.schema === tab.schema));
+    const id = existing?.id ?? tab.id ?? `tab${++tabSeq}`;
+    if (!existing) {
+      const added = { ...tab, id } as WorkTab;
+      tabsNow.current = [...tabsNow.current, added]; // for another openTab() before the next render
+      setTabs((cur) => [...cur, added]);
+    } else if (tab.props && JSON.stringify(tab.props) !== JSON.stringify(existing.props)) {
+      // e.g. "Index advisor" on an open performance tab: pass the new props to the tab
+      setTabs((cur) => cur.map((x) => (x.id === id ? { ...x, props: { ...x.props, ...tab.props } } : x)));
+    }
+    setTimeout(() => setActive(id), 0);
     closeDrawer(); // phone: show the tab that was just opened
   }, []);
 
-  const tabsNow = useRef<WorkTab[]>([]);
-  tabsNow.current = tabs;
   const closeTab = useCallback((id: string, force = false) => {
     // a Query Tool with an open transaction asks first: closing it rolls the transaction back (issue #20)
     if (!force && hasOpenTransaction(id)) {
@@ -117,6 +112,7 @@ export default function App() {
         onConfirm={() => { setDialog(null); closeTab(id, true); }} />);
       return;
     }
+    tabsNow.current = tabsNow.current.filter((tb) => tb.id !== id);
     setTabs((cur) => {
       const idx = cur.findIndex((tb) => tb.id === id);
       const next = cur.filter((tb) => tb.id !== id);
@@ -127,6 +123,7 @@ export default function App() {
 
   // Disconnect (issue #9): close the tabs of that server / database and leave its objects
   useEffect(() => onDisconnected((e) => {
+    tabsNow.current = tabsNow.current.filter((tb) => !affected(e, tb.serverId, tb.dbId));
     setTabs((cur) => {
       const next = cur.filter((tb) => !affected(e, tb.serverId, tb.dbId));
       setActive((a) => (next.some((tb) => tb.id === a) || !cur.some((tb) => tb.id === a) ? a : "dashboard"));
