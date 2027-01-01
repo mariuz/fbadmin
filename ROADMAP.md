@@ -12,7 +12,7 @@ scope.
 
 **Status:** milestones 0.1 to 2.0, the engineering backlog and the phone and tablet layout are
 implemented and verified in CI against real services, Firebird 6 against its newest 6.0 build (the
-switch to the 6.0 final image is the last item, under Ongoing). Milestones 2.2, 2.3, 2.4, 2.5, 2.7 and 2.8 are done; milestones 2.1, 2.6 and 3.0 below are planned. The current release is **2.8.1** ([release notes](docs/release-notes/v2.8.1.md)): on
+switch to the 6.0 final image is the last item, under Ongoing). Milestones 2.2, 2.3, 2.4, 2.5, 2.7 and 2.8 are done; milestones 2.1, 2.6 and 3.0 below are planned. The current release is **2.9.0** ([release notes](docs/release-notes/v2.9.0.md)): on
 [PyPI](https://pypi.org/project/firebird-admin/) (`pip install firebird-admin`), on
 [GitHub Releases](https://github.com/mariuz/fbadmin/releases) with desktop installers for Windows,
 macOS and Linux, as a Docker image, and documented at https://mariuz.github.io/fbadmin/.
@@ -343,6 +343,7 @@ Also fixed in this milestone:
 - ✅ **Point-in-time restore helper:** a wizard: choose a backup (or the latest one before a time), see the level chain behind it, restore it into a new file and register it; fbadmin keeps a copy of the nbackup history so it still works when the database is lost ([docs/MAINTENANCE.md](docs/MAINTENANCE.md#point-in-time-restore))
 - ✅ **VS Code extension:** a thin client to an fbadmin server: servers, databases and objects in a view, run the selection (or the editor) with results beside it and errors underlined, open DDL in the editor, autocommit or commit/rollback; API token in VS Code's secret storage for server mode; tested in VS Code stable and 1.85 against a real fbadmin ([docs/VSCODE.md](docs/VSCODE.md))
 - ✅ **Release 2.8.1:** push notifications for alerts, signed releases with SBOMs and provenance, and new driver benchmarks ([docs/release-notes/v2.8.1.md](docs/release-notes/v2.8.1.md))
+- ✅ **Release 2.9.0:** the web UI on React 19, Vite 8 and TypeScript 7, and updated editor and formatter packages ([docs/release-notes/v2.9.0.md](docs/release-notes/v2.9.0.md))
 
 ## Milestone 3.0 — Teams and distribution ⬜
 

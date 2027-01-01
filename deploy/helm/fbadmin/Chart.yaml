@@ -2,8 +2,8 @@ apiVersion: v2
 name: fbadmin
 description: pgAdmin-style web administration tool for Firebird SQL
 type: application
-version: 2.8.1
-appVersion: "2.8.1"
+version: 2.9.0
+appVersion: "2.9.0"
 home: https://github.com/mariuz/fbadmin
 sources:
   - https://github.com/mariuz/fbadmin

@@ -195,9 +195,9 @@ key from us: the signatures are keyless (Sigstore), tied to this repository's wo
 **PyPI package or installer** (needs the [GitHub CLI](https://cli.github.com/)):
 
 ```bash
-pip download --no-deps firebird-admin==2.8.1          # or download a file from the GitHub Release
-gh attestation verify firebird_admin-2.8.1-py3-none-any.whl --repo mariuz/fbadmin
-gh attestation verify fbadmin-server-2.8.1-x64.msi --repo mariuz/fbadmin
+pip download --no-deps firebird-admin==2.9.0          # or download a file from the GitHub Release
+gh attestation verify firebird_admin-2.9.0-py3-none-any.whl --repo mariuz/fbadmin
+gh attestation verify fbadmin-server-2.9.0-x64.msi --repo mariuz/fbadmin
 sha256sum --check --ignore-missing SHA256SUMS          # installers: the published checksums
 ```
 
@@ -207,11 +207,11 @@ workflow `release.yml`, environment `pypi`).
 **Docker image:**
 
 ```bash
-gh attestation verify oci://ghcr.io/mariuz/fbadmin:2.8.1 --repo mariuz/fbadmin
-cosign verify ghcr.io/mariuz/fbadmin:2.8.1 \
+gh attestation verify oci://ghcr.io/mariuz/fbadmin:2.9.0 --repo mariuz/fbadmin
+cosign verify ghcr.io/mariuz/fbadmin:2.9.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github\.com/mariuz/fbadmin/\.github/workflows/docker\.yml@refs/tags/v'
-docker buildx imagetools inspect ghcr.io/mariuz/fbadmin:2.8.1 --format '{{ json .SBOM }}'
+docker buildx imagetools inspect ghcr.io/mariuz/fbadmin:2.9.0 --format '{{ json .SBOM }}'
 ```
 
 `:edge` (the latest `main`) is signed too, by `docker.yml@refs/heads/main`.
@@ -219,7 +219,7 @@ docker buildx imagetools inspect ghcr.io/mariuz/fbadmin:2.8.1 --format '{{ json 
 **SBOMs:** the Python SBOM lists what `pip install firebird-admin` installs on Linux with
 Python 3.12 (other platforms and Python versions can differ slightly, e.g. Windows-only
 packages); the web UI SBOM lists the npm packages bundled into the UI. Feed them to a scanner,
-e.g. `osv-scanner scan --sbom firebird-admin-2.8.1.python.cdx.json`. `scripts/sbom.sh` makes them
+e.g. `osv-scanner scan --sbom firebird-admin-2.9.0.python.cdx.json`. `scripts/sbom.sh` makes them
 locally after `scripts/build-dist.sh`. The desktop and server installers bundle the same Python
 and npm packages plus a Python runtime (and, in the desktop builds, the Firebird client
 library); they have no SBOM of their own yet. Code signing of the installers is still to come
