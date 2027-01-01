@@ -12,8 +12,10 @@ export default defineConfig({
   build: {
     outDir: "../backend/fbadmin/static",
     emptyOutDir: true,
+    // Vite 5's default. Newer Vite versions would only support browsers from 2023 on (Safari 16.4, Chrome 111).
+    target: ["es2020", "edge88", "firefox78", "chrome87", "safari14"],
     chunkSizeWarningLimit: 600,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
         // Long-lived vendor chunks: they change rarely, so browsers keep them cached across
         // fbadmin upgrades, and the app chunk stays small. Views that are not needed at
