@@ -319,10 +319,8 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: scripts/api-types/package-lock.json
       - run: pip install -e backend
-      - run: npm ci
-        working-directory: frontend
       - run: scripts/gen-api-types.sh --check
         env:
           PYTHON: python

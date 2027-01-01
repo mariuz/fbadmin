@@ -25,6 +25,9 @@ updates:
         update-types: ["version-update:semver-major"]
       # the API of the oldest VS Code the extension supports (engines.vscode): vsce refuses newer types
       - dependency-name: "@types/vscode"
+      # version 4 needs Node.js 24.5 and the project uses 22
+      - dependency-name: "@vscode/test-electron"
+        update-types: ["version-update:semver-major"]
     groups:
       minor-and-patch:
         update-types: [minor, patch]

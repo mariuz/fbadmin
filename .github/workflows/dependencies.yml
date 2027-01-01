@@ -52,7 +52,7 @@ jobs:
       - name: npm audit
         run: |
           status=0
-          for spec in "frontend --omit=dev" "vscode-extension --omit=dev" "e2e --audit-level=high"; do
+          for spec in "frontend --omit=dev" "vscode-extension --omit=dev" "e2e --audit-level=high" "scripts/api-types --audit-level=high"; do
             read -r dir args <<< "$spec"
             echo "::group::$dir"
             # shellcheck disable=SC2086 # $args holds the options, one word each

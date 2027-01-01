@@ -1,0 +1,10 @@
+{
+  "name": "fbadmin-api-types",
+  "private": true,
+  "version": "0.0.0",
+  "description": "openapi-typescript for scripts/gen-api-types.sh, apart from frontend/ because it needs TypeScript 5's compiler API",
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "^5.9.3"
+  }
+}
