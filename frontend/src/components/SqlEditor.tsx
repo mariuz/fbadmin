@@ -8,7 +8,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab, toggleComment } f
 import { keywordCompletionSource, SQLDialect } from "@codemirror/lang-sql";
 import { LanguageSupport, syntaxHighlighting, defaultHighlightStyle, bracketMatching, indentOnInput, HighlightStyle } from "@codemirror/language";
 import {
-  autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, snippetCompletion, type Completion as CmCompletion,
+  closeBrackets, closeBracketsKeymap, completionKeymap, snippetCompletion, type Completion as CmCompletion,
   type CompletionContext, type CompletionResult,
 } from "@codemirror/autocomplete";
 import { lintGutter, setDiagnostics } from "@codemirror/lint";
@@ -18,6 +18,7 @@ import { tags } from "@lezer/highlight";
 import { showMinimap } from "@replit/codemirror-minimap";
 import { getPrefs, usePrefs } from "../prefs";
 import { N_, t } from "../i18n";
+import { completionWithPicks, pickable } from "./multiPick";
 import { completeSql, signatureAt, type CompletionData, type Routines } from "./sqlContext";
 
 /** Configurable editor actions and their default key bindings (CodeMirror key syntax). */
@@ -159,8 +160,12 @@ const DETAILS: Record<string, string> = {
   procedure: N_("procedure"), function: N_("function"), package: N_("package"), "built-in": N_("built-in"),
 };
 
+/** Execute pressed right after typing: the list would open over an editor that has lost the focus, and stay. */
+const left = (ctx: CompletionContext) => !!ctx.view && !ctx.view.hasFocus;
+
 function contextSource(data: CompletionData) {
   return (ctx: CompletionContext): CompletionResult | null => {
+    if (left(ctx)) return null;
     const text = ctx.state.doc.toString();
     const r = completeSql(text, ctx.pos, data);
     if (!r || !r.options.length) return null;
@@ -168,13 +173,14 @@ function contextSource(data: CompletionData) {
     if (!typed && !ctx.explicit && text[ctx.pos - 1] !== ".") return null;
     const closing = r.quoted && ctx.state.sliceDoc(ctx.pos, ctx.pos + 1) === '"'; // closeBrackets added it
     const detail = (d?: string) => (d && d in DETAILS ? t(DETAILS[d]) : d);
+    const options = r.options.map((o): CmCompletion => {
+      const base = { label: r.quoted ? `"${o.label}"` : o.label, type: o.type, detail: detail(o.detail), boost: o.boost };
+      return o.snippet ? snippetCompletion(o.snippet, base) : { ...base, apply: o.apply };
+    });
     return {
       from: r.from,
       to: closing ? ctx.pos + 1 : undefined,
-      options: r.options.map((o): CmCompletion => {
-        const base = { label: r.quoted ? `"${o.label}"` : o.label, type: o.type, detail: detail(o.detail), boost: o.boost };
-        return o.snippet ? snippetCompletion(o.snippet, base) : { ...base, apply: o.apply };
-      }),
+      options: r.multi === undefined ? options : pickable(options, r.from, r.multi),
       validFor: r.quoted ? /^"[^"]*$/ : /^[\w$]*$/,
     };
   };
@@ -184,6 +190,7 @@ function contextSource(data: CompletionData) {
 function fallbackKeywords(data: CompletionData) {
   const all = keywordCompletionSource(firebirdDialect, true);
   return (ctx: CompletionContext) => {
+    if (left(ctx)) return null;
     const r = completeSql(ctx.state.doc.toString(), ctx.pos, data);
     return r?.keywordsFallback ? all(ctx) : null;
   };
@@ -286,7 +293,7 @@ export function SqlEditor(props: SqlEditorProps) {
         closeBrackets(),
         highlightActiveLine(),
         highlightSelectionMatches(),
-        autocompletion(),
+        completionWithPicks(),
         lintGutter(),
         syntaxHighlighting(highlight),
         syntaxHighlighting(defaultHighlightStyle, { fallback: true }),

@@ -121,3 +121,83 @@ test("a function inserts its parameters and shows its signature", async () => {
   await expect(doc()).toHaveText("select NETTO(10, 19) from artikel");
   await shot(page, "completion-signature");
 });
+
+// issue #33: several columns at once
+const list = () => page.locator(".cm-tooltip-autocomplete");
+async function openList(text: string, before: string) {
+  await page.keyboard.press("Escape");
+  await setEditor(page, qt(), text);
+  for (let i = 0; i < text.length - before.length; i++) await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Control+Space");
+  await expect(options().first()).toBeVisible();
+}
+const hint = () => list().getAttribute("data-hint");
+
+test("tick several columns with the keyboard (#33)", async () => {
+  await openList("select a. from artikel a", "select a.");
+  await expect.poll(hint).toContain("pick several");
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("Shift+ArrowDown");
+  await expect.poll(hint).toBe("Enter inserts 2 ticked column(s)");
+  await expect(list().locator(".cm-pick.on")).toHaveCount(2);
+  if (process.env.E2E_SHOTS) { // not shot(): it hides completion lists and takes the focus away
+    await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
+    const box = (await qt().locator(".cm-editor").first().boundingBox())!;
+    await page.screenshot({ path: `${process.env.E2E_SHOTS}/completion-columns.png`,
+      clip: { x: box.x, y: box.y, width: 520, height: 110 }, animations: "disabled", caret: "hide" });
+    await page.evaluate(() => { delete document.documentElement.dataset.theme; });
+  }
+  await page.keyboard.press("Enter");
+  await expect(doc()).toHaveText("select a.ARTIKELID, a.BEZEICHNUNG from artikel a");
+});
+
+test("ticks keep their order and survive filtering; Ctrl+Space takes one back (#33)", async () => {
+  await openList("select a. from artikel a", "select a.");
+  await page.keyboard.type("bez");
+  await expect(options()).toHaveCount(1);
+  await page.keyboard.press("Control+Space");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Backspace");
+  await expect(options()).toHaveCount(2);
+  await expect(list().locator(".cm-pick.on")).toHaveCount(1);
+  await options().filter({ hasText: "ARTIKELID" }).locator(".cm-pick").click();
+  await expect.poll(hint).toContain("2 ticked");
+  await page.waitForTimeout(100); // Enter right after the list changed is ignored by the editor
+  await page.keyboard.press("Enter");
+  await expect(doc()).toHaveText("select a.BEZEICHNUNG, a.ARTIKELID from artikel a");
+
+  await openList("select a. from artikel a", "select a.");
+  await page.keyboard.press("Control+Space");
+  await expect(list().locator(".cm-pick.on")).toHaveCount(1);
+  await page.keyboard.press("Control+Space");
+  await expect(list().locator(".cm-pick.on")).toHaveCount(0);
+});
+
+test("with the mouse: tick one, click the name of the last (#33)", async () => {
+  await openList("insert into artikel ()", "insert into artikel (");
+  await options().filter({ hasText: "BEZEICHNUNG" }).locator(".cm-pick").click();
+  await expect(list().locator(".cm-pick.on")).toHaveCount(1);
+  await options().filter({ hasText: "ARTIKELID" }).click();
+  await expect(doc()).toHaveText("insert into artikel (BEZEICHNUNG, ARTIKELID)");
+  // closing the list forgets the ticks
+  await openList("select a. from artikel a", "select a.");
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+Space");
+  await expect(options().first()).toBeVisible();
+  await expect(list().locator(".cm-pick.on")).toHaveCount(0);
+});
+
+test("no boxes where one value is expected (#33)", async () => {
+  await openList("select * from artikel a where a.", "select * from artikel a where a.");
+  await expect(list().locator(".cm-pick")).toHaveCount(0);
+  await expect(list()).not.toHaveClass(/cm-pickable/);
+  await page.keyboard.press("Escape");
+});
+
+test("no list opens once the editor has lost the focus", async () => {
+  await page.keyboard.press("Escape");
+  await setEditor(page, qt(), "select artikelid from artikel order by art");
+  await qt().locator("button", { hasText: "Plan" }).first().click(); // before the list had time to open
+  await page.waitForTimeout(500);
+  await expect(list()).toHaveCount(0);
+});

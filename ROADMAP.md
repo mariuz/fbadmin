@@ -344,6 +344,7 @@ Also fixed in this milestone:
 - ✅ **VS Code extension:** a thin client to an fbadmin server: servers, databases and objects in a view, run the selection (or the editor) with results beside it and errors underlined, open DDL in the editor, autocommit or commit/rollback; API token in VS Code's secret storage for server mode; tested in VS Code stable and 1.85 against a real fbadmin ([docs/VSCODE.md](docs/VSCODE.md))
 - ✅ **Release 2.8.1:** push notifications for alerts, signed releases with SBOMs and provenance, and new driver benchmarks ([docs/release-notes/v2.8.1.md](docs/release-notes/v2.8.1.md))
 - ✅ **Release 2.9.0:** the web UI on React 19, Vite 8 and TypeScript 7, and updated editor and formatter packages ([docs/release-notes/v2.9.0.md](docs/release-notes/v2.9.0.md))
+- ✅ **Several columns from autocompletion ([#33](https://github.com/mariuz/fbadmin/issues/33)):** tick columns in the completion list and insert them together, each with its alias ([docs/QUERY_TOOL.md](docs/QUERY_TOOL.md#autocompletion))
 
 ## Milestone 3.0 — Teams and distribution ⬜
 

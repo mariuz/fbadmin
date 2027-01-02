@@ -39,7 +39,12 @@ export interface CompletionPlan {
   context: string;
   /** the statement is not understood: offer every keyword too */
   keywordsFallback: boolean;
+  /** a comma separated list of columns fits here (issue #33): what the 2nd and later ones start with (`a.` or "") */
+  multi?: string;
 }
+
+/** Several columns as one list; the alias typed before the first one is repeated: `ID, a.NAME`. */
+export const joinColumns = (names: string[], prefix: string) => names.join(`, ${prefix}`);
 
 // ------------------------------------------------------------------ text and tokens
 
@@ -430,8 +435,17 @@ export function completeSql(full: string, at: number, data: CompletionData): Com
   const derived = derivedTables(stmt, base, ctes);
   const lookup = (t: string) => derived[t] ?? base(t);
   const scope = scopeAt(b, stmtFrom, stmtTo, pos);
-  const plan = (context: string, options: SmartOption[], keywordsFallback = false): CompletionPlan =>
-    ({ from: w.from + off, quoted: w.quoted, options, context, keywordsFallback });
+  // tokens before the word being typed
+  let wi = start;
+  while (wi < end && toks[wi].from < w.from) wi++;
+  const stack = walk(toks, start, wi, toks[start]?.up ?? "");
+  const L = stack[stack.length - 1];
+  const list = L.colList || (L.call ? !FUNC_RESERVED.has(L.call) : ["select", "group", "order", "returning"].includes(L.clause ?? ""));
+  const typedPrefix = w.qualifier ? new RegExp(`(?:${IDENT}\\s*\\.\\s*)+$`).exec(b.slice(stmtFrom, w.from))?.[0] ?? "" : "";
+  const plan = (context: string, options: SmartOption[], keywordsFallback = false): CompletionPlan => ({
+    from: w.from + off, quoted: w.quoted, options, context, keywordsFallback,
+    multi: list && options.some((o) => o.type === "property") ? typedPrefix : undefined,
+  });
 
   // a.| : columns of a table, alias, CTE or derived table; PKG.| : the package's routines
   if (w.qualifier) {
@@ -501,13 +515,8 @@ export function completeSql(full: string, at: number, data: CompletionData): Com
     return plan("fallback", out, true);
   };
 
-  // tokens before the word being typed
-  let wi = start;
-  while (wi < end && toks[wi].from < w.from) wi++;
   const psql = toks.slice(0, start).some((t) => t.kind === "id" && t.up === "BEGIN");
   if (wi === start) return plan("start", w.quoted ? [] : kw([...STATEMENT_KW, ...(psql ? PSQL_KW : [])], 0));
-  const stack = walk(toks, start, wi, toks[start].up);
-  const L = stack[stack.length - 1];
   const prev = L.prev;
   const p = prev?.up ?? "";
 

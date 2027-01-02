@@ -27,10 +27,18 @@ Completion knows which clause the cursor is in:
   `FROM (SELECT ...) d`, list the columns of their select lists. Aliases, `*` and `t.*` are taken into
   account, and so is a column list such as `WITH c (id, name) AS`. A selectable procedure in `FROM`
   (`FROM get_emp('600') g`) offers its output parameters as columns.
+- **Several columns at once**: where a list of columns fits (the select list, `GROUP BY`, `ORDER BY`,
+  `RETURNING`, the column list of an `INSERT`, a function's arguments), each column has a check box. Tick
+  columns with **Shift+↓** / **Shift+↑** (tick and move on), **Ctrl+Space** (tick or untick) or a click on the
+  box, then press **Enter**. They are inserted in the order you ticked them, each with its alias:
+  `a.ID, a.NAME`. Ticks stay while you type to filter the list. With the mouse, tick all but the last
+  column and click the name of the last one.
 - **Procedure and function parameters**: picking a routine inserts its argument list with a placeholder
   for each parameter. Type a value, then press **Tab** to move to the next placeholder. Inside an argument
   list, a signature above the cursor shows the parameter types, with the current parameter in bold.
   `PKG.` lists the members of a package.
+
+![Two columns ticked in the completion list](screenshots/completion-columns.png)
 
 ![Signature help while typing a function's arguments](screenshots/completion-signature.png)
 

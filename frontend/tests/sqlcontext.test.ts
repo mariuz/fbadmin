@@ -2,7 +2,7 @@
 // the clause. `npm test`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blank, completeSql, derivedTables, inLiteral, selectColumns, signatureAt, type CompletionData } from "../src/components/sqlContext.ts";
+import { blank, completeSql, joinColumns, derivedTables, inLiteral, selectColumns, signatureAt, type CompletionData } from "../src/components/sqlContext.ts";
 import { aliases } from "../src/components/sqlComplete.ts";
 
 const data: CompletionData = {
@@ -173,4 +173,26 @@ test("very large scripts: only the text around the cursor is read", () => {
   assert.ok(r.options.some((o) => o.label === "SALARY"));
   const word = big + "sal";
   assert.equal(completeSql(word, word.length, data)!.from, big.length);
+});
+
+test("where several columns can be picked at once (#33)", () => {
+  const d = { schema: { EMP: ["ID", "NAME"], "Mixed": ["Id", "X"] } };
+  const multi = (sql: string) => { const pos = sql.indexOf("|"); return completeSql(sql.replace("|", ""), pos, d)?.multi; };
+  assert.equal(multi("select e.| from emp e"), "e.");
+  assert.equal(multi("select e.na| from emp e"), "e.");
+  assert.equal(multi("select 1, e.| from emp e"), "e.");
+  assert.equal(multi('select "Mixed".| from "Mixed"'), '"Mixed".');
+  assert.equal(multi('select e."| from emp e'), "e.");
+  assert.equal(multi("select | from emp e"), "");
+  assert.equal(multi("select id from emp e group by e.|"), "e.");
+  assert.equal(multi("select id from emp e order by e.|"), "e.");
+  assert.equal(multi("insert into emp (|"), "");
+  assert.equal(multi("select my_func(e.|) from emp e"), "e.");
+  // a list does not fit
+  assert.equal(multi("select * from emp e where e.|"), undefined);
+  assert.equal(multi("select * from emp e join emp f on e.|"), undefined);
+  assert.equal(multi("select count(e.|) from emp e"), undefined);
+  assert.equal(multi("update emp set |"), undefined);
+  assert.equal(multi("select * from |"), undefined);
+  assert.equal(`select e.${joinColumns(["ID", '"Name"'], "e.")}`, 'select e.ID, e."Name"');
 });
